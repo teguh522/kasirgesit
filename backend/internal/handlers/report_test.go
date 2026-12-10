@@ -147,3 +147,57 @@ func TestReport_ShiftsListWithDifference(t *testing.T) {
 		t.Fatalf("shift tertutup: %v", s1)
 	}
 }
+
+func TestReport_RangeDailyBreakdownAndValidation(t *testing.T) {
+	e := newEnv(t)
+	tok := e.token(e.cashier, models.RoleCashier, 1)
+	a := e.sale("UABY-20261209-0001", e.cashier)
+	a.SoldAt = "2026-12-09T10:00:00+07:00"
+	b := e.sale("UABY-20261211-0001", e.cashier)
+	b.SoldAt = "2026-12-11T00:00:00+07:00"
+	c := e.sale("UABY-20261213-0001", e.cashier) // di luar rentang
+	c.SoldAt = "2026-12-13T10:00:00+07:00"
+	_, out, _ := e.post(tok, e.req(a, b, c))
+	for i, r := range out.Results {
+		if r.Status != statusCreated {
+			t.Fatalf("hasil %d: %s %s", i, r.Status, r.Error)
+		}
+	}
+	admin := e.token(e.admin, models.RoleAdmin, 1)
+	code, rep := e.report(admin, "?from=2026-12-09&to=2026-12-12")
+	if code != 200 || rep["from"] != "2026-12-09" || rep["to"] != "2026-12-12" {
+		t.Fatalf("%d %v", code, rep)
+	}
+	if num(rep, "sales_count") != 2 || num(rep, "total") != 100000 || num(rep, "gross_profit") != 100000-66000 {
+		t.Fatalf("ringkasan rentang: %v", rep)
+	}
+	daily := rep["daily"].([]any)
+	if len(daily) != 4 {
+		t.Fatalf("daily harus 4 hari: %v", daily)
+	}
+	counts := []int64{1, 0, 1, 0}
+	var sum int64
+	for i, d := range daily {
+		row := d.(map[string]any)
+		if num(row, "sales_count") != counts[i] {
+			t.Fatalf("hari %d: %v", i, row)
+		}
+		sum += num(row, "total")
+	}
+	if sum != 100000 || daily[1].(map[string]any)["date"] != "2026-12-10" {
+		t.Fatalf("jumlah per hari: %d %v", sum, daily)
+	}
+	// Hari tunggal lewat date= tetap memberi satu baris daily.
+	_, one := e.report(admin, "?date=2026-12-09")
+	if len(one["daily"].([]any)) != 1 || num(one, "sales_count") != 1 {
+		t.Fatalf("date=: %v", one)
+	}
+	for _, q := range []string{"?from=2026-12-12&to=2026-12-09", "?from=2025-01-01&to=2026-12-10", "?from=abc&to=2026-12-10"} {
+		if code, _ := e.report(admin, q); code != 400 {
+			t.Fatalf("%s: %d, want 400", q, code)
+		}
+	}
+	if code, _ := e.report(admin, "?from=2026-01-01&to=2026-12-31"); code != 200 {
+		t.Fatalf("365 hari harus lolos")
+	}
+}

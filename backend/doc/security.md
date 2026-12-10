@@ -58,6 +58,11 @@ Keluar (logout) menghapus token dan user sesi, tetapi **tidak** menghapus data l
 
 Produksi wajib HTTPS (sertifikat dan blok TLS ditulis `certbot --nginx` di server; HSTS opsional ditambahkan di nginx; lihat [deployment.md](deployment.md)). Server menambah header `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, dan `Content-Security-Policy` ketat pada semua jawaban. Dengan `TRUSTED_PROXY=true` (hanya bila `app` tidak bisa dijangkau langsung dari internet) alamat klien untuk pembatas login diambil dari entri terakhir `X-Forwarded-For`, yang diatur nginx dengan `proxy_set_header X-Forwarded-For $remote_addr;`; tanpa itu dipakai alamat sambungan langsung. Service worker dan WebCrypto (`crypto.subtle`, dipakai login offline) hanya tersedia di konteks aman (HTTPS atau `localhost`).
 
+## Cetak ulang struk (tahap 5c)
+
+- Admin dan kasir boleh mencetak ulang struk transaksi di perangkat ini. Salinan **ditandai "CETAK ULANG"** dan memuat waktu cetak ulang, tetapi tindakan **tidak dicatat** di mana pun (tidak ada log audit, belum ada hitungan cetak ulang). Risiko yang diterima di MVP: salinan struk bisa dicetak berulang tanpa jejak; log aktivitas ada di daftar "belum ada".
+- Hanya membaca data lokal; tidak ada endpoint server baru.
+
 ## Shift dan laporan (tahap 5)
 
 - `POST /api/sync/shifts` mengikuti model kepercayaan yang sama dengan transaksi: staf toko mana pun boleh mengirim, pengirim dicatat di `shifts.synced_by`. `store_id` selalu dari token. Shift tertutup tidak bisa diubah lagi (mencegah mengubah selisih kas belakangan).

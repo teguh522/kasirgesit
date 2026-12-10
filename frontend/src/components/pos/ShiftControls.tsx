@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react"
-import { CircleAlert, CircleCheck, DoorClosed, DoorOpen } from "lucide-react"
+import { CircleAlert, CircleCheck, DoorClosed, DoorOpen, History } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -61,7 +61,7 @@ export function OpenShiftCard({ cashier, onOpened }: { cashier: { id: string; na
   )
 }
 
-export function ShiftBar({ shift, onClose }: { shift: Shift; onClose: () => void }) {
+export function ShiftBar({ shift, onClose, onHistory }: { shift: Shift; onClose: () => void; onHistory: () => void }) {
   const t = new Date(shift.opened_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-2 shadow-card">
@@ -71,6 +71,9 @@ export function ShiftBar({ shift, onClose }: { shift: Shift; onClose: () => void
       <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
         Dibuka {t} oleh {shift.cashier_name}
       </p>
+      <Button variant="secondary" onClick={onHistory}>
+        <History strokeWidth={1.75} /> Riwayat
+      </Button>
       <Button variant="secondary" onClick={onClose}>
         <DoorClosed strokeWidth={1.75} /> Tutup shift
       </Button>

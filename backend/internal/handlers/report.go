@@ -16,6 +16,9 @@ import (
 
 const reportTZ = "Asia/Jakarta"
 
+// Jumlah hari maksimum dalam satu laporan rentang (selisih from..to).
+const maxReportDays = 365
+
 type Report struct {
 	DB *gorm.DB
 }
@@ -40,6 +43,15 @@ type productRow struct {
 	Revenue   int64  `json:"revenue"`
 }
 
+type dayRow struct {
+	Date        string `json:"date"`
+	SalesCount  int64  `json:"sales_count"`
+	Total       int64  `json:"total"`
+	Discount    int64  `json:"discount"`
+	Cost        int64  `json:"cost"`
+	GrossProfit int64  `json:"gross_profit"`
+}
+
 type shiftRow struct {
 	ID           string     `json:"id"`
 	CashierName  string     `json:"cashier_name"`
@@ -60,16 +72,36 @@ func (h *Report) Daily(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
 		return
 	}
-	day := time.Now().In(loc).Format("2006-01-02")
-	if q := r.URL.Query().Get("date"); q != "" {
-		day = q
+	const layout = "2006-01-02"
+	q := r.URL.Query()
+	today := time.Now().In(loc).Format(layout)
+	fromS, toS := q.Get("from"), q.Get("to")
+	if d := q.Get("date"); d != "" && fromS == "" && toS == "" {
+		fromS, toS = d, d
 	}
-	start, err := time.ParseInLocation("2006-01-02", day, loc)
-	if err != nil || start.Format("2006-01-02") != day {
+	if fromS == "" && toS == "" {
+		fromS, toS = today, today
+	} else if fromS == "" {
+		fromS = toS
+	} else if toS == "" {
+		toS = fromS
+	}
+	start, err1 := time.ParseInLocation(layout, fromS, loc)
+	last, err2 := time.ParseInLocation(layout, toS, loc)
+	if err1 != nil || err2 != nil || start.Format(layout) != fromS || last.Format(layout) != toS {
 		httpx.Error(w, http.StatusBadRequest, "Tanggal tidak valid. Gunakan format TTTT-BB-HH, misalnya 2026-12-10.")
 		return
 	}
-	end := start.AddDate(0, 0, 1)
+	if last.Before(start) {
+		httpx.Error(w, http.StatusBadRequest, "Tanggal Sampai tidak boleh sebelum tanggal Dari. Perbaiki rentang tanggal Anda.")
+		return
+	}
+	if last.Sub(start) > maxReportDays*24*time.Hour {
+		httpx.Error(w, http.StatusBadRequest, "Rentang terlalu panjang. Pilih maksimal 1 tahun (366 hari).")
+		return
+	}
+	end := last.AddDate(0, 0, 1)
+	day := fromS
 	claims, _ := middleware.FromContext(r.Context())
 	store := claims.StoreID
 
@@ -119,6 +151,53 @@ func (h *Report) Daily(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Rincian per hari (Asia/Jakarta); hari tanpa transaksi diisi 0 di bawah.
+	var perDay []struct {
+		Day      string
+		Count    int64
+		Total    int64
+		Discount int64
+	}
+	if err := h.DB.Raw(`SELECT to_char(sold_at AT TIME ZONE ?, 'YYYY-MM-DD') AS day, COUNT(*) AS count,
+			COALESCE(SUM(total),0) AS total, COALESCE(SUM(discount),0) AS discount
+		FROM sales WHERE store_id = ? AND status = 'completed' AND sold_at >= ? AND sold_at < ?
+		GROUP BY 1`, reportTZ, store, start, end).Scan(&perDay).Error; err != nil {
+		fail(err)
+		return
+	}
+	var perDayCost []struct {
+		Day  string
+		Cost int64
+	}
+	if err := h.DB.Raw(`SELECT to_char(s.sold_at AT TIME ZONE ?, 'YYYY-MM-DD') AS day, COALESCE(SUM(si.qty * si.cost_price),0) AS cost
+		FROM sale_items si JOIN sales s ON s.id = si.sale_id
+		WHERE s.store_id = ? AND s.status = 'completed' AND s.sold_at >= ? AND s.sold_at < ?
+		GROUP BY 1`, reportTZ, store, start, end).Scan(&perDayCost).Error; err != nil {
+		fail(err)
+		return
+	}
+	byDay := map[string]*dayRow{}
+	daily := []dayRow{}
+	for d := start; d.Before(end); d = d.AddDate(0, 0, 1) {
+		daily = append(daily, dayRow{Date: d.Format(layout)})
+	}
+	for i := range daily {
+		byDay[daily[i].Date] = &daily[i]
+	}
+	for _, p := range perDay {
+		if d := byDay[p.Day]; d != nil {
+			d.SalesCount, d.Total, d.Discount = p.Count, p.Total, p.Discount
+		}
+	}
+	for _, p := range perDayCost {
+		if d := byDay[p.Day]; d != nil {
+			d.Cost = p.Cost
+		}
+	}
+	for i := range daily {
+		daily[i].GrossProfit = daily[i].Total - daily[i].Cost
+	}
+
 	shifts := []shiftRow{}
 	if err := h.DB.Raw(`SELECT sh.id AS id, COALESCE(u.name, '') AS cashier_name, sh.device_id AS device_id, sh.opened_at AS opened_at,
 			sh.closed_at AS closed_at, sh.opening_cash AS opening_cash, sh.expected_cash AS expected_cash,
@@ -137,7 +216,7 @@ func (h *Report) Daily(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.JSON(w, http.StatusOK, map[string]any{
-		"date": day, "timezone": reportTZ,
+		"date": day, "from": fromS, "to": toS, "timezone": reportTZ, "daily": daily,
 		"sales_count": sum.Count, "total": sum.Total, "discount": sum.Discount,
 		"cost": cost, "gross_profit": sum.Total - cost,
 		"by_payment": byPayment, "by_cashier": byCashier, "top_products": top, "shifts": shifts,

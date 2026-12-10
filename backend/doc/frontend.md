@@ -125,13 +125,21 @@ Mengikuti preview `CashierScreen` di design system.
 - QRIS/Transfer: teks "Pastikan pembayaran Rp X sudah masuk, lalu tandai lunas." + tombol "Tandai lunas".
 - Sukses: tampilan hasil (badge "Lunas", total, kembalian bila tunai, nomor struk) dengan tombol **Cetak struk** dan **Transaksi baru** (utama).
 
+**Riwayat transaksi dan cetak ulang** (tahap 5c, Selesai)
+- Tombol **Riwayat** (`secondary`, ikon `History`) di baris shift (di sebelah Tutup shift) membuka panel samping (`Sheet`, seperti Pesanan tertahan). Bisa dipakai kasir maupun admin, offline pun bisa.
+- Isi panel: kolom cari **nomor struk** (potongan, tak peka huruf besar/kecil), pilihan **Hari ini** (bawaan) / **Semua**, lalu daftar transaksi **terbaru lebih dulu, maksimal 100**. Tiap baris: nomor struk, waktu, kasir, total (`num`), metode bayar, ringkasan item ("2× Kopi, 1× Roti", maksimal 2 baris), **status kirim dengan kata + ikon** (`Terkirim`, `Belum terkirim`, `Gagal dikirim`), dan tombol **Cetak ulang** (`sm`, 40px, ikon `Printer`). Kosong: "Belum ada transaksi." / "Transaksi tidak ditemukan."
+- Cetak ulang memakai komponen `Receipt` yang sama dengan lebar kertas pengaturan, tetapi dengan prop `copy`: struk diberi baris **"*** CETAK ULANG ***"** di atas dan **"Dicetak ulang: <tanggal jam>"** di bawah, supaya salinan tidak bisa dikira struk asli. Isi (item, harga, total, kasir, waktu transaksi, nomor struk) **diambil dari transaksi tersimpan**, bukan dihitung ulang dari harga produk saat ini.
+- Hanya transaksi yang dibuat di **perangkat ini** (IndexedDB). Transaksi perangkat lain atau yang sudah dibersihkan tidak ada; riwayat lintas perangkat dari server belum tersedia.
+- Tidak ada pembatasan peran dan **tidak ada catatan audit** cetak ulang (lihat [security.md](security.md)).
+
 **Struk** (`Receipt`)
 - Dicetak dengan `window.print()`; CSS `@media print` hanya menampilkan elemen struk, lebar sesuai pengaturan `kg.paper` (58mm atau 80mm), font monospace, tanpa margin halaman.
+- Prop `copy` (cetak ulang) menambah penanda "*** CETAK ULANG ***" dan waktu cetak ulang.
 - Isi: nama toko, alamat, nomor struk, waktu, kasir, daftar item (nama, qty × harga, subtotal), subtotal, diskon, total, metode, dibayar, kembalian, catatan kaki toko.
 
 **Pintasan** (aktif di halaman Kasir): `F2` fokus ke pencarian, `F4` tahan pesanan, `F9` bayar, `Esc` menutup dialog/sheet (bawaan dialog). Pintasan tidak aktif saat dialog terbuka. Hook: [hooks/useShortcuts.ts](../../frontend/src/hooks/useShortcuts.ts).
 
-**Komponen** ([components/pos/](../../frontend/src/components/pos/)): `ProductCard`, `CartPanel`, `QtyStepper`, `PaymentDialog`, `Receipt` (portal ke `<body>`), `HeldOrdersSheet`, `ConfirmDialog` (konfirmasi aksi merusak, dipakai untuk Kosongkan dan Hapus pesanan tertahan), `RupiahInput` (kolom uang bersama, dipakai juga di form produk).
+**Komponen** ([components/pos/](../../frontend/src/components/pos/)): `ProductCard`, `CartPanel`, `QtyStepper`, `PaymentDialog`, `Receipt` (portal ke `<body>`), `HeldOrdersSheet`, `HistorySheet` (riwayat + cetak ulang), `DatePicker` (tombol + `Popover` + `Calendar` shadcn, lokal Indonesia, dipakai di Laporan), `ConfirmDialog` (konfirmasi aksi merusak, dipakai untuk Kosongkan dan Hapus pesanan tertahan), `RupiahInput` (kolom uang bersama, dipakai juga di form produk).
 
 **Daftar pesanan tertahan:** `Sheet` dari kanan; tiap kartu menampilkan waktu, ringkasan item, total, tombol **Hapus** (destructive, dengan konfirmasi) dan **Lanjutkan**.
 
@@ -146,7 +154,8 @@ Mengikuti preview `CashierScreen` di design system.
 
 ## Halaman Laporan (tahap 5)
 
-Hanya admin dan **hanya online** (data dari `GET /api/reports/daily`). Offline: kartu "Laporan butuh internet. Sambungkan lalu muat ulang." Isi: pemilih tanggal (bawaan hari ini) + `Muat`, kartu ringkas (Omzet, Transaksi, Laba kotor, Diskon), tabel Per metode bayar, Per kasir, Produk terlaris, dan Shift (selisih kas dengan kata + ikon). Angka uang rata kanan memakai `num`. Bila ada transaksi lokal belum terkirim, tampil catatan "N transaksi di perangkat ini belum terkirim dan belum masuk laporan." Di HP tabel dapat digeser horizontal.
+Hanya admin dan **hanya online** (data dari `GET /api/reports/daily`). Offline: kartu "Laporan butuh internet. Sambungkan lalu muat ulang." **Rentang dan ekspor (tahap 5d):** dua pemilih tanggal **Dari** dan **Sampai** (bawaan keduanya hari ini; Sampai tidak boleh sebelum Dari, otomatis menyesuaikan; maks 366 hari, selebihnya pesan "Rentang terlalu panjang. Pilih maksimal 1 tahun.") dan pintasan **Hari ini / 7 hari / Bulan ini**. Dua tombol ekspor (hanya aktif bila laporan sudah termuat): **Cetak / simpan PDF** (`window.print()`; tata letak A4 khusus cetak berisi nama toko, rentang tanggal, waktu cetak, ringkasan, tabel Per hari bila rentang > 1 hari, Per metode bayar, Per kasir, Produk terlaris, Shift; elemen layar disembunyikan lewat `@media print`; pengguna memilih "Simpan sebagai PDF" di dialog cetak) dan **Unduh Excel** (berkas `.csv` UTF-8 dengan BOM, pemisah `;` agar terbuka rapi di Excel berlokal Indonesia, nama `laporan-TTTT-BB-HH_sd_TTTT-BB-HH.csv`; berisi bagian Ringkasan, Per hari, Per metode bayar, Per kasir, Produk terlaris, Shift; angka uang polos tanpa "Rp" dan titik agar bisa dihitung; sel diawali `= + - @` diberi apostrof pencegah injeksi rumus). Pembuat CSV ada di `lib/reportCsv.ts` (diuji). Berikut perilaku pemilih tanggal:
+Isi: pemilih tanggal (bawaan hari ini; tombol bergaya kolom yang menampilkan tanggal dalam bahasa Indonesia, mis. "10 Desember 2026", membuka **Popover berisi komponen Calendar shadcn**; hari setelah hari ini tidak bisa dipilih; memilih tanggal menutup popover dan langsung memuat laporan) + `Muat`, kartu ringkas (Omzet, Transaksi, Laba kotor, Diskon), tabel Per metode bayar, Per kasir, Produk terlaris, dan Shift (selisih kas dengan kata + ikon). Angka uang rata kanan memakai `num`. Bila ada transaksi lokal belum terkirim, tampil catatan "N transaksi di perangkat ini belum terkirim dan belum masuk laporan." Di HP tabel dapat digeser horizontal.
 
 ## Barang masuk dan impor di halaman Produk (tahap 5b)
 

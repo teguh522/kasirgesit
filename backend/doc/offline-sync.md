@@ -95,6 +95,9 @@ Stok yang tampil di perangkat = **stok server dikurangi jumlah item pada transak
 ### Penjualan saat stok tercatat habis
 Tidak diblokir. Barang fisik yang ada di toko tetap bisa dijual; tampil toast peringatan dan stok menjadi minus (sesuai aturan stok minus di bawah). Badge produk tetap "Habis".
 
+### Riwayat transaksi (tahap 5c)
+Panel Riwayat di layar Kasir membaca `sales` lokal (semua status: `pending`, `failed`, `synced`) tanpa mengubahnya; mencetak ulang tidak mengubah data apa pun. Transaksi lokal **tidak pernah dihapus otomatis** (belum ada pembersihan), jadi `sales` terus bertambah; pembersihan transaksi `synced` lama adalah pekerjaan lanjutan.
+
 ### Pesanan ditahan (`heldOrders`)
 `{id, held_at, items:[{product_id, barcode, name, qty, unit_price, cost_price}], discount}`. Hanya di perangkat ini, tidak disinkronkan, belum memengaruhi stok. Menahan pesanan (F4) mengosongkan keranjang; melanjutkan hanya bisa bila keranjang kosong, lalu pesanan dihapus dari `heldOrders`. Harga pada pesanan yang dilanjutkan **diperbarui ke harga produk terkini** bila produk masih ada; produk yang sudah dihapus dibuang dengan pemberitahuan.
 

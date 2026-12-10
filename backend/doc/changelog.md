@@ -2,6 +2,23 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-10 — Laporan per rentang tanggal: cetak/PDF dan Excel, tahap 5d (Selesai)
+- `GET /api/reports/daily` menerima `from`/`to` (maks 366 hari) dan mengembalikan `daily` (rincian per hari). `date=` tetap berlaku.
+- Halaman Laporan: pemilih Dari/Sampai, tombol Cetak / simpan PDF (tata letak A4) dan Unduh Excel (CSV `;`, UTF-8 BOM).
+- Keputusan: tanpa pustaka PDF/xlsx (cetak lewat dialog browser, Excel lewat CSV) agar bundel kecil dan tetap bekerja di PWA. Dokumen diubah: api.md, frontend.md.
+
+### 2026-12-10 — Pemilih tanggal Laporan memakai Calendar shadcn (Selesai)
+- Kolom tanggal bawaan browser (`<input type="date">`) diganti komponen `DatePicker` (Popover + Calendar shadcn, bahasa Indonesia, minggu mulai Senin, tanggal masa depan dinonaktifkan). Hanya frontend; tidak ada perubahan API.
+- Dependensi baru: `react-day-picker` dan `date-fns` (dibawa komponen Calendar shadcn).
+- Dokumen diubah: frontend.md.
+
+### 2026-12-10 — Riwayat transaksi dan cetak ulang struk, tahap 5c (Selesai)
+- Panel **Riwayat** di layar Kasir (transaksi perangkat ini; cari nomor struk; Hari ini/Semua; maks 100 terbaru) dengan tombol **Cetak ulang**; salinan diberi "*** CETAK ULANG ***" dan waktu cetak ulang. Isi struk dari transaksi tersimpan.
+- Keputusan: semua staf boleh cetak ulang, tanpa log audit (risiko dicatat di security.md); hanya data lokal, riwayat lintas perangkat ditunda; tidak ada perubahan API/skema.
+- Dokumen diubah: frontend.md, offline-sync.md, security.md, roadmap.md, README.md.
+- Diuji: 4 tes unit baru (`lib/history.ts`: batas hari 00:00/23:59, cari nomor struk, gabungan); E2E Chrome 11 pemeriksaan: riwayat kosong, struk asli tanpa penanda, daftar terbaru-dulu dengan status "Belum terkirim", cetak ulang **saat offline** (penanda, waktu, nomor struk, item, total, kasir, nama toko), cari dan filter, status berubah "Terkirim" setelah online, cetak ulang tidak menambah transaksi, HP 390px tanpa scroll horizontal. `window.print` ditangkap di uji (isi struk diperiksa, bukan hasil cetak fisik).
+- Belum diuji: printer thermal sungguhan (tata letak salinan di 58/80mm); penanda "CETAK ULANG" menambah 2 baris, jadi cek panjang kertas.
+
 ### 2026-12-10 — Folder Logo-KasirGesit tidak di-git (Selesai)
 - Atas permintaan: `Logo-KasirGesit/` masuk `.gitignore`. Aset yang dipakai aplikasi sudah disalin ke `frontend/public/` dan `frontend/src/assets/logo/` sehingga build (termasuk `Dockerfile`, yang sudah mengabaikannya lewat `.dockerignore`) tidak terpengaruh.
 - Dokumen diubah: frontend.md (bagian Logo dan ikon).

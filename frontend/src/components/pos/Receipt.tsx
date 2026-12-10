@@ -20,12 +20,24 @@ function Row({ left, right, bold }: { left: string; right: string; bold?: boolea
  * Struk untuk window.print(). Disisipkan langsung di <body> (portal) agar CSS cetak
  * bisa menyembunyikan seluruh aplikasi dan hanya mencetak struk. Lihat index.css (.receipt-print).
  */
-export function Receipt({ sale, store, paper }: { sale: Sale; store: StoreProfile | null | undefined; paper: Paper }) {
+export function Receipt({
+  sale,
+  store,
+  paper,
+  copy,
+}: {
+  sale: Sale
+  store: StoreProfile | null | undefined
+  paper: Paper
+  /** Cetak ulang: diberi penanda agar salinan tidak dikira struk asli. */
+  copy?: boolean
+}) {
   const sold = new Date(sale.sold_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })
   const method = sale.payments[0]?.method ?? "cash"
 
   return createPortal(
     <div className="receipt-print" style={{ width: paper === "80" ? "72mm" : "48mm" }} data-testid="receipt">
+      {copy && <div className="receipt-center receipt-bold">*** CETAK ULANG ***</div>}
       <div className="receipt-center receipt-bold">{store?.name ?? "Kasirgesit"}</div>
       {store?.address && <div className="receipt-center">{store.address}</div>}
       <hr />
@@ -47,6 +59,11 @@ export function Receipt({ sale, store, paper }: { sale: Sale; store: StoreProfil
       {sale.change > 0 && <Row left="Kembalian" right={formatRupiah(sale.change)} />}
       <hr />
       <div className="receipt-center">{store?.footer || "Terima kasih"}</div>
+      {copy && (
+        <div className="receipt-center">
+          Dicetak ulang: {new Date().toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}
+        </div>
+      )}
     </div>,
     document.body,
   )

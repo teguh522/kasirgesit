@@ -29,6 +29,8 @@ Folder ini adalah **sumber kebenaran** untuk seluruh tim. Aturannya: **dokumenta
 | 4 | Outbox: kirim transaksi ke server, pengurangan stok | Selesai |
 | 5 | Shift kasir, laporan harian | Selesai |
 | 5b | Barang masuk, impor produk CSV | Selesai |
+| 5c | Riwayat transaksi dan cetak ulang struk | Selesai |
+| 5d | Laporan per rentang tanggal, cetak/PDF dan Excel | Selesai |
 | 6 | Docker Compose produksi, satu binary, HTTPS, backup | Selesai |
 
 ## Istilah

@@ -48,7 +48,7 @@ Semua data dibatasi ke `store_id` dari token; klien tidak pernah mengirim `store
 | PUT | `/api/users/{id}` | admin | Ada |
 | POST | `/api/sync/transactions` | admin, cashier | Ada (tahap 4) |
 | POST | `/api/sync/shifts` | admin, cashier | Ada (tahap 5) |
-| GET | `/api/reports/daily` | admin | Ada (tahap 5) |
+| GET | `/api/reports/daily` | admin | Ada (tahap 5; rentang tanggal: tahap 5d) |
 | POST | `/api/products/{id}/restock` | admin | Ada (tahap 5b) |
 | POST | `/api/products/import` | admin | Ada (tahap 5b) |
 
@@ -250,7 +250,9 @@ Error tingkat permintaan: `400` (body tidak valid, `device_id` kosong atau >16, 
 
 **Status: Selesai (tahap 5).** Laporan satu hari dari transaksi **yang sudah masuk server**. Kode: `backend/internal/handlers/report.go`.
 
-Query: `date=YYYY-MM-DD` (opsional; bawaan hari ini). Hari dihitung di zona **Asia/Jakarta** (`sold_at` dari 00:00 sampai sebelum 00:00 berikutnya); zona toko belum bisa diubah di MVP. `400` bila `date` tidak valid.
+**Rentang tanggal (tahap 5d, Selesai):** query `from=YYYY-MM-DD&to=YYYY-MM-DD` (keduanya inklusif; `to` boleh sama dengan `from`). Maksimum **366 hari**; `from` setelah `to`, tanggal tidak valid, atau rentang terlalu panjang → `400` dengan pesan berbahasa Indonesia. Bila hanya `from` atau hanya `to` dikirim, yang lain memakai nilai yang dikirim (satu hari). `date=` tetap didukung sebagai `from=to=date` (kompatibel). Semua angka (ringkasan, `by_payment`, `by_cashier`, `top_products`, `shifts`) dihitung untuk seluruh rentang: `sold_at` dari 00:00 `from` sampai sebelum 00:00 sehari setelah `to` (Asia/Jakarta); `shifts` = shift yang dibuka dalam rentang. Response menambah `from`, `to`, dan `daily`: satu baris **per hari dalam rentang, termasuk hari tanpa transaksi (angka 0)**, urut naik: `{"date","sales_count","total","discount","cost","gross_profit"}`. Field `date` lama tetap ada (= `from`).
+
+Query hari tunggal: `date=YYYY-MM-DD` (opsional; bawaan hari ini). Hari dihitung di zona **Asia/Jakarta** (`sold_at` dari 00:00 sampai sebelum 00:00 berikutnya); zona toko belum bisa diubah di MVP. `400` bila `date` tidak valid.
 
 ```json
 {

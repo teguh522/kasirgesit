@@ -1,44 +1,20 @@
 import { useCallback, useEffect, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { CircleAlert, CircleCheck, CloudOff, RefreshCw } from "lucide-react"
+import { createPortal } from "react-dom"
+import { CircleAlert, CircleCheck, CloudOff, Download, Printer, RefreshCw } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { DatePicker } from "@/components/pos/DatePicker"
 import { db } from "@/db/db"
 import { api } from "@/lib/api"
 import { formatRupiah } from "@/lib/format"
+import { METHOD_LABEL, reportCsv, reportFileName, type DailyReport } from "@/lib/reportCsv"
 import { differenceLabel } from "@/lib/shift"
-import { useSync } from "@/sync/SyncProvider"
-
-interface DailyReport {
-  date: string
-  sales_count: number
-  total: number
-  discount: number
-  cost: number
-  gross_profit: number
-  by_payment: { method: string; count: number; amount: number }[]
-  by_cashier: { cashier_id: string; name: string; sales_count: number; total: number }[]
-  top_products: { product_id: string; name: string; qty: number; revenue: number }[]
-  shifts: {
-    id: string
-    cashier_name: string
-    device_id: string
-    opened_at: string
-    closed_at: string | null
-    opening_cash: number
-    expected_cash: number | null
-    counted_cash: number | null
-    difference: number | null
-    note: string
-  }[]
-}
-
-const METHOD_LABEL: Record<string, string> = { cash: "Tunai", qris: "QRIS", transfer: "Transfer" }
+import { readStoreProfile, useSync } from "@/sync/SyncProvider"
 
 /** Tanggal hari ini menurut jam perangkat, format TTTT-BB-HH (server memakai zona Asia/Jakarta). */
 function today(): string {
@@ -46,6 +22,17 @@ function today(): string {
   const p = (n: number) => String(n).padStart(2, "0")
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
+
+function addDays(value: string, n: number): string {
+  const [y, m, d] = value.split("-").map(Number)
+  const t = new Date(y, m - 1, d + n)
+  const p = (x: number) => String(x).padStart(2, "0")
+  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`
+}
+
+const MAX_DAYS = 366
+const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1
+const longDate = (v: string) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric" }).format(new Date(`${v}T00:00:00`))
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
 
@@ -72,31 +59,59 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 const th = "py-2 pr-4 text-left text-xs font-semibold text-muted-foreground"
-const num = "num py-2 pl-4 text-right"
+const num = "num whitespace-nowrap py-2 pl-4 text-right"
 
 export function Reports() {
   const { online } = useSync()
-  const [date, setDate] = useState(today)
+  const [from, setFrom] = useState(today)
+  const [to, setTo] = useState(today)
   const [data, setData] = useState<DailyReport | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const store = useLiveQuery(readStoreProfile, [], undefined)
   const unsynced = useLiveQuery(() => db.sales.where("sync_status").anyOf("pending", "failed").count(), [], 0)
 
   const load = useCallback(async () => {
+    if (days(from, to) > MAX_DAYS) {
+      setError("Rentang terlalu panjang. Pilih maksimal 1 tahun.")
+      return
+    }
     setLoading(true)
     setError(null)
     try {
-      setData(await api<DailyReport>(`/reports/daily?date=${encodeURIComponent(date)}`))
+      setData(await api<DailyReport>(`/reports/daily?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`))
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal memuat laporan. Coba lagi.")
     } finally {
       setLoading(false)
     }
-  }, [date])
+  }, [from, to])
 
   useEffect(() => {
     if (online) void load()
   }, [online, load])
+
+  const setRange = (f: string, t: string) => {
+    setFrom(f)
+    setTo(t)
+  }
+  const changeFrom = (v: string) => {
+    setFrom(v)
+    if (to < v) setTo(v)
+  }
+  const exportExcel = () => {
+    if (!data) return
+    const url = URL.createObjectURL(new Blob([reportCsv(data, store?.name ?? "Kasirgesit")], { type: "text/csv;charset=utf-8" }))
+    const a = document.createElement("a")
+    a.href = url
+    a.download = reportFileName(data.from, data.to)
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  }
+  const multi = from !== to
+  const ready = !!data && !loading
 
   if (!online) {
     return (
@@ -111,13 +126,30 @@ export function Reports() {
   return (
     <div className="mx-auto grid max-w-4xl gap-5">
       <div className="flex flex-wrap items-end gap-3">
-        <h2 className="mr-auto text-2xl font-bold">Laporan harian</h2>
+        <h2 className="mr-auto text-2xl font-bold">Laporan penjualan</h2>
         <div className="grid gap-1">
-          <Label htmlFor="report-date">Tanggal</Label>
-          <Input id="report-date" type="date" className="h-control w-44" value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} />
+          <Label htmlFor="report-from">Dari</Label>
+          <DatePicker id="report-from" value={from} max={today()} onChange={changeFrom} />
+        </div>
+        <div className="grid gap-1">
+          <Label htmlFor="report-to">Sampai</Label>
+          <DatePicker id="report-to" value={to} min={from} max={today()} onChange={setTo} />
         </div>
         <Button variant="secondary" disabled={loading} onClick={() => void load()}>
           <RefreshCw className={loading ? "animate-spin" : ""} strokeWidth={1.75} /> Muat
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold text-muted-foreground">Pintasan</span>
+        <Button variant="secondary" onClick={() => setRange(today(), today())}>Hari ini</Button>
+        <Button variant="secondary" onClick={() => setRange(addDays(today(), -6), today())}>7 hari</Button>
+        <Button variant="secondary" onClick={() => setRange(today().slice(0, 8) + "01", today())}>Bulan ini</Button>
+        <span className="mx-auto" />
+        <Button variant="secondary" disabled={!ready} onClick={() => window.print()}>
+          <Printer strokeWidth={1.75} /> Cetak / simpan PDF
+        </Button>
+        <Button variant="secondary" disabled={!ready} onClick={exportExcel}>
+          <Download strokeWidth={1.75} /> Unduh Excel
         </Button>
       </div>
 
@@ -144,7 +176,25 @@ export function Reports() {
             <Stat label="Diskon" value={formatRupiah(data.discount)} />
           </div>
 
-          {data.sales_count === 0 && <p className="text-muted-foreground">Belum ada transaksi pada tanggal ini.</p>}
+          {data.sales_count === 0 && <p className="text-muted-foreground">Belum ada transaksi pada {multi ? "rentang" : "tanggal"} ini.</p>}
+
+          {multi && data.daily.length > 1 && (
+            <Section title="Per hari">
+              <table className="w-full text-[15px]">
+                <thead><tr><th className={th}>Tanggal</th><th className={`${th} text-right`}>Transaksi</th><th className={`${th} text-right`}>Omzet</th><th className={`${th} text-right`}>Laba kotor</th></tr></thead>
+                <tbody>
+                  {data.daily.map((d) => (
+                    <tr key={d.date} className="border-t">
+                      <td className="py-2 pr-4">{longDate(d.date)}</td>
+                      <td className={num}>{d.sales_count}</td>
+                      <td className={num}>{formatRupiah(d.total)}</td>
+                      <td className={num}>{formatRupiah(d.gross_profit)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Section>
+          )}
 
           {data.sales_count > 0 && (
             <div className="grid gap-5 md:grid-cols-2">
@@ -198,7 +248,7 @@ export function Reports() {
 
           <Section title="Shift">
             {data.shifts.length === 0 ? (
-              <p className="text-muted-foreground">Tidak ada shift yang dibuka pada tanggal ini.</p>
+              <p className="text-muted-foreground">Tidak ada shift yang dibuka pada {multi ? "rentang" : "tanggal"} ini.</p>
             ) : (
               <table className="w-full text-[15px]">
                 <thead>
@@ -237,6 +287,113 @@ export function Reports() {
               </table>
             )}
           </Section>
+        </>
+      )}
+      {data && createPortal(<ReportPrint data={data} storeName={store?.name ?? "Kasirgesit"} address={store?.address ?? ""} />, document.body)}
+    </div>
+  )
+}
+
+/** Tata letak cetak (A4): tersembunyi di layar, satu-satunya yang tercetak saat window.print(). */
+function ReportPrint({ data, storeName, address }: { data: DailyReport; storeName: string; address: string }) {
+  const range = data.from === data.to ? longDate(data.from) : `${longDate(data.from)} sampai ${longDate(data.to)}`
+  const printed = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short" }).format(new Date())
+  return (
+    <div className="report-print" data-testid="report-print">
+      <h1>{storeName}</h1>
+      {address && <p>{address}</p>}
+      <h2>Laporan penjualan</h2>
+      <p>Periode: {range}</p>
+      <p>Dicetak: {printed}</p>
+
+      <h3>Ringkasan</h3>
+      <table>
+        <tbody>
+          <tr><td>Omzet</td><td className="r">{formatRupiah(data.total)}</td></tr>
+          <tr><td>Transaksi</td><td className="r">{data.sales_count}</td></tr>
+          <tr><td>Diskon</td><td className="r">{formatRupiah(data.discount)}</td></tr>
+          <tr><td>Harga pokok</td><td className="r">{formatRupiah(data.cost)}</td></tr>
+          <tr><td><b>Laba kotor</b></td><td className="r"><b>{formatRupiah(data.gross_profit)}</b></td></tr>
+        </tbody>
+      </table>
+
+      {data.daily.length > 1 && (
+        <>
+          <h3>Per hari</h3>
+          <table>
+            <thead><tr><th>Tanggal</th><th className="r">Transaksi</th><th className="r">Omzet</th><th className="r">Laba kotor</th></tr></thead>
+            <tbody>
+              {data.daily.map((d) => (
+                <tr key={d.date}><td>{longDate(d.date)}</td><td className="r">{d.sales_count}</td><td className="r">{formatRupiah(d.total)}</td><td className="r">{formatRupiah(d.gross_profit)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
+      {data.by_payment.length > 0 && (
+        <>
+          <h3>Per metode bayar</h3>
+          <table>
+            <thead><tr><th>Metode</th><th className="r">Transaksi</th><th className="r">Jumlah</th></tr></thead>
+            <tbody>
+              {data.by_payment.map((p) => (
+                <tr key={p.method}><td>{METHOD_LABEL[p.method] ?? p.method}</td><td className="r">{p.count}</td><td className="r">{formatRupiah(p.amount)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
+      {data.by_cashier.length > 0 && (
+        <>
+          <h3>Per kasir</h3>
+          <table>
+            <thead><tr><th>Kasir</th><th className="r">Transaksi</th><th className="r">Total</th></tr></thead>
+            <tbody>
+              {data.by_cashier.map((c) => (
+                <tr key={c.cashier_id}><td>{c.name || "Tidak dikenal"}</td><td className="r">{c.sales_count}</td><td className="r">{formatRupiah(c.total)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
+      {data.top_products.length > 0 && (
+        <>
+          <h3>Produk terlaris</h3>
+          <table>
+            <thead><tr><th>Produk</th><th className="r">Terjual</th><th className="r">Pendapatan</th></tr></thead>
+            <tbody>
+              {data.top_products.map((p) => (
+                <tr key={p.product_id}><td>{p.name}</td><td className="r">{p.qty}</td><td className="r">{formatRupiah(p.revenue)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
+      {data.shifts.length > 0 && (
+        <>
+          <h3>Shift</h3>
+          <table>
+            <thead>
+              <tr><th>Tanggal</th><th>Kasir</th><th>Jam</th><th className="r">Modal</th><th className="r">Seharusnya</th><th className="r">Uang fisik</th><th>Selisih</th></tr>
+            </thead>
+            <tbody>
+              {data.shifts.map((s) => (
+                <tr key={s.id}>
+                  <td>{longDate(s.opened_at.slice(0, 10))}</td>
+                  <td>{s.cashier_name || "Tidak dikenal"}</td>
+                  <td>{time(s.opened_at)} – {s.closed_at ? time(s.closed_at) : "..."}</td>
+                  <td className="r">{formatRupiah(s.opening_cash)}</td>
+                  <td className="r">{s.expected_cash === null ? "-" : formatRupiah(s.expected_cash)}</td>
+                  <td className="r">{s.counted_cash === null ? "-" : formatRupiah(s.counted_cash)}</td>
+                  <td>{s.difference === null ? "Masih terbuka" : s.difference === 0 ? "Pas" : differenceLabel(s.difference)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </>
       )}
     </div>

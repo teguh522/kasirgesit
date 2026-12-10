@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Skeleton } from "@/components/ui/skeleton"
 import { CartPanel } from "@/components/pos/CartPanel"
 import { ConfirmDialog } from "@/components/pos/ConfirmDialog"
+import { HistorySheet } from "@/components/pos/HistorySheet"
 import { HeldOrdersSheet } from "@/components/pos/HeldOrdersSheet"
 import { PaymentDialog } from "@/components/pos/PaymentDialog"
 import { ProductCard } from "@/components/pos/ProductCard"
@@ -44,7 +45,8 @@ export function Cashier() {
   const [heldOpen, setHeldOpen] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
   const [deleteHeld, setDeleteHeld] = useState<HeldOrder | null>(null)
-  const [printing, setPrinting] = useState<{ sale: Sale; key: number } | null>(null)
+  const [printing, setPrinting] = useState<{ sale: Sale; key: number; copy?: boolean } | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const [autoFocus] = useState(() => window.matchMedia("(pointer: fine)").matches)
 
@@ -132,7 +134,7 @@ export function Cashier() {
     return sale
   }
 
-  const anyDialog = payTotal !== null || cartOpen || heldOpen || confirmClear || deleteHeld !== null
+  const anyDialog = payTotal !== null || cartOpen || heldOpen || historyOpen || confirmClear || deleteHeld !== null
   useShortcuts(
     {
       F2: () => searchRef.current?.focus(),
@@ -177,7 +179,7 @@ export function Cashier() {
   return (
     <div className="mx-auto max-w-[1500px] lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-5 max-lg:pb-20">
       <section aria-label="Katalog produk" className="min-w-0">
-        <ShiftBar shift={shift} onClose={() => setClosingShift(true)} />
+        <ShiftBar shift={shift} onClose={() => setClosingShift(true)} onHistory={() => setHistoryOpen(true)} />
         <div className="relative mb-4">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
@@ -334,7 +336,13 @@ export function Cashier() {
         />
       )}
 
-      {printing && <Receipt key={printing.key} sale={printing.sale} store={store} paper={getPaper()} />}
+      <HistorySheet
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        onReprint={(sale) => setPrinting({ sale, key: Date.now(), copy: true })}
+      />
+
+      {printing && <Receipt key={printing.key} sale={printing.sale} store={store} paper={getPaper()} copy={printing.copy} />}
     </div>
   )
 }

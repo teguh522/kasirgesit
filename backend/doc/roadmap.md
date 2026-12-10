@@ -45,6 +45,15 @@ Dipisah dari tahap 5 agar shift dan laporan bisa dipakai lebih dulu. Keduanya kh
 - Barang masuk: `POST /api/products/{id}/restock` menambah stok (opsional memperbarui harga beli), tercatat di kartu stok (`reason = restock`).
 - Impor produk dari **CSV** (`POST /api/products/import`): tambah produk baru dan perbarui yang barcodenya sudah ada. Semua atau tidak sama sekali. File Excel (.xlsx) belum didukung: simpan sebagai CSV dari Excel.
 
+## Tahap 5c — Riwayat dan cetak ulang struk (Selesai)
+Permintaan tambahan setelah tahap 5b (kebutuhan pelanggan yang meminta struk lagi).
+- Panel Riwayat di layar Kasir (transaksi perangkat ini, cari nomor struk, hari ini/semua) dan tombol **Cetak ulang** yang menandai salinan dengan "*** CETAK ULANG ***".
+- Hanya frontend; tidak ada perubahan API atau skema.
+
+## Tahap 5d — Laporan per rentang tanggal, cetak/PDF dan Excel (Selesai)
+Permintaan tambahan: pengguna butuh laporan tercetak per rentang tanggal.
+- `GET /api/reports/daily` menerima `from`/`to` (maks 366 hari) dengan rincian per hari; halaman Laporan mendapat pemilih rentang, **Cetak / simpan PDF** dan **Unduh Excel** (CSV). Detail: [api.md](api.md), [frontend.md](frontend.md).
+
 ## Tahap 6 — Rilis (Selesai)
 Rincian: [deployment.md](deployment.md).
 - Satu binary Go yang menyajikan frontend (`go:embed`, paket `internal/web`), cache dan header keamanan yang benar untuk PWA.

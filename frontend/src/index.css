@@ -220,12 +220,57 @@
 .receipt-print .receipt-item {
   margin-bottom: 2px;
 }
+/* Laporan A4: tersembunyi di layar, tercetak saat window.print() dari halaman Laporan. */
+.report-print {
+  display: none;
+  font-size: 11pt;
+  line-height: 1.4;
+  color: #000;
+  background: #fff;
+}
+.report-print h1 {
+  font-size: 18pt;
+  font-weight: 800;
+}
+.report-print h2 {
+  font-size: 14pt;
+  font-weight: 700;
+  margin-top: 4mm;
+}
+.report-print h3 {
+  font-size: 12pt;
+  font-weight: 700;
+  margin: 6mm 0 2mm;
+  break-after: avoid;
+}
+.report-print table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.report-print th,
+.report-print td {
+  border-bottom: 0.5pt solid #999;
+  padding: 1.2mm 2mm 1.2mm 0;
+  text-align: left;
+  vertical-align: top;
+}
+.report-print .r {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.report-print tr {
+  break-inside: avoid;
+}
 @media print {
   @page {
     margin: 0;
   }
-  body > *:not(.receipt-print) {
+  body > *:not(.receipt-print):not(.report-print) {
     display: none !important;
+  }
+  .report-print {
+    display: block;
+    padding: 14mm;
   }
   .receipt-print {
     display: block;
