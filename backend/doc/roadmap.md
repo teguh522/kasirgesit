@@ -54,6 +54,9 @@ Permintaan tambahan setelah tahap 5b (kebutuhan pelanggan yang meminta struk lag
 Permintaan tambahan: pengguna butuh laporan tercetak per rentang tanggal.
 - `GET /api/reports/daily` menerima `from`/`to` (maks 366 hari) dengan rincian per hari; halaman Laporan mendapat pemilih rentang, **Cetak / simpan PDF** dan **Unduh Excel** (CSV). Detail: [api.md](api.md), [frontend.md](frontend.md).
 
+## Tahap 5e — Laporan stok (Selesai)
+Permintaan tambahan: laporan stok untuk admin. `GET /api/reports/stock` dan tab Stok di halaman Laporan (cetak/PDF dan Excel). Detail: [api.md](api.md), [frontend.md](frontend.md).
+
 ## Tahap 6 — Rilis (Selesai)
 Rincian: [deployment.md](deployment.md).
 - Satu binary Go yang menyajikan frontend (`go:embed`, paket `internal/web`), cache dan header keamanan yang benar untuk PWA.

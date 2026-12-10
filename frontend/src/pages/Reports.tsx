@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Chips } from "@/components/pos/Chips"
+import { StockReport } from "@/components/pos/StockReport"
 import { DatePicker } from "@/components/pos/DatePicker"
 import { db } from "@/db/db"
 import { api } from "@/lib/api"
@@ -65,6 +67,10 @@ export function Reports() {
   const { online } = useSync()
   const [from, setFrom] = useState(today)
   const [to, setTo] = useState(today)
+  const [tab, setTab] = useState<"sales" | "stock">("sales")
+  const [reloadKey, setReloadKey] = useState(0)
+  // Tempat tombol ekspor di baris Pintasan; tab Stok memasukkan tombolnya ke sini lewat portal.
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
   const [data, setData] = useState<DailyReport | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -88,8 +94,8 @@ export function Reports() {
   }, [from, to])
 
   useEffect(() => {
-    if (online) void load()
-  }, [online, load])
+    if (online && tab === "sales") void load()
+  }, [online, tab, load])
 
   const setRange = (f: string, t: string) => {
     setFrom(f)
@@ -125,171 +131,187 @@ export function Reports() {
 
   return (
     <div className="mx-auto grid max-w-4xl gap-5">
-      <div className="flex flex-wrap items-end gap-3">
-        <h2 className="mr-auto text-2xl font-bold">Laporan penjualan</h2>
-        <div className="grid gap-1">
-          <Label htmlFor="report-from">Dari</Label>
-          <DatePicker id="report-from" value={from} max={today()} onChange={changeFrom} />
+      <h2 className="sr-only">{tab === "sales" ? "Laporan penjualan" : "Laporan stok"}</h2>
+      <Chips label="Jenis laporan" value={tab} onChange={setTab} options={[{ id: "sales", label: "Penjualan" }, { id: "stock", label: "Stok" }]} />
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-4">
+        <div className="grid w-full gap-1 sm:w-auto">
+          <span className="text-sm font-medium">Pintasan</span>
+          <div className="grid grid-cols-3 gap-2 sm:flex">
+            <Button variant="secondary" onClick={() => setRange(today(), today())}>Hari ini</Button>
+            <Button variant="secondary" onClick={() => setRange(addDays(today(), -6), today())}>7 hari</Button>
+            <Button variant="secondary" onClick={() => setRange(today().slice(0, 8) + "01", today())}>Bulan ini</Button>
+          </div>
         </div>
-        <div className="grid gap-1">
-          <Label htmlFor="report-to">Sampai</Label>
-          <DatePicker id="report-to" value={to} min={from} max={today()} onChange={setTo} />
+        <div className="grid w-full grid-cols-2 items-end gap-3 sm:ml-auto sm:flex sm:w-auto [&>*]:min-w-0">
+          <div className="grid gap-1">
+            <Label htmlFor="report-from">Dari</Label>
+            <DatePicker className="w-full sm:w-52" id="report-from" value={from} max={today()} onChange={changeFrom} />
+          </div>
+          <div className="grid gap-1">
+            <Label htmlFor="report-to">Sampai</Label>
+            <DatePicker className="w-full sm:w-52" id="report-to" value={to} min={from} max={today()} onChange={setTo} />
+          </div>
+          <Button className="col-span-2 sm:col-span-1" variant="secondary" disabled={loading} onClick={() => (tab === "sales" ? void load() : setReloadKey((k) => k + 1))}>
+            <RefreshCw className={loading ? "animate-spin" : ""} strokeWidth={1.75} /> Muat
+          </Button>
         </div>
-        <Button variant="secondary" disabled={loading} onClick={() => void load()}>
-          <RefreshCw className={loading ? "animate-spin" : ""} strokeWidth={1.75} /> Muat
-        </Button>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-semibold text-muted-foreground">Pintasan</span>
-        <Button variant="secondary" onClick={() => setRange(today(), today())}>Hari ini</Button>
-        <Button variant="secondary" onClick={() => setRange(addDays(today(), -6), today())}>7 hari</Button>
-        <Button variant="secondary" onClick={() => setRange(today().slice(0, 8) + "01", today())}>Bulan ini</Button>
-        <span className="mx-auto" />
-        <Button variant="secondary" disabled={!ready} onClick={() => window.print()}>
-          <Printer strokeWidth={1.75} /> Cetak / simpan PDF
-        </Button>
-        <Button variant="secondary" disabled={!ready} onClick={exportExcel}>
-          <Download strokeWidth={1.75} /> Unduh Excel
-        </Button>
+      <div ref={setActionsSlot} className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+        {tab === "sales" && (
+          <>
+            <Button variant="secondary" disabled={!ready} onClick={() => window.print()}>
+              <Printer strokeWidth={1.75} /> <span className="sm:hidden">Cetak PDF</span><span className="hidden sm:inline">Cetak / simpan PDF</span>
+            </Button>
+            <Button variant="secondary" disabled={!ready} onClick={exportExcel}>
+              <Download strokeWidth={1.75} /> Unduh Excel
+            </Button>
+          </>
+        )}
       </div>
 
-      {unsynced > 0 && (
-        <p role="status" className="flex items-center gap-2 rounded-md border bg-warning-soft px-3 py-2 text-sm font-medium text-warning">
-          <CircleAlert className="size-4 shrink-0" aria-hidden />
-          {unsynced} transaksi di perangkat ini belum terkirim dan belum masuk laporan.
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="flex items-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-destructive">
-          <CircleAlert className="size-4 shrink-0" aria-hidden /> {error}
-        </p>
-      )}
-
-      {!data ? (
-        !error && <Skeleton className="h-40" />
+      {tab === "stock" ? (
+        <StockReport from={from} to={to} storeName={store?.name ?? "Kasirgesit"} address={store?.address ?? ""} reloadKey={reloadKey} actionsSlot={actionsSlot} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat label="Omzet" value={formatRupiah(data.total)} />
-            <Stat label="Transaksi" value={String(data.sales_count)} />
-            <Stat label="Laba kotor" value={formatRupiah(data.gross_profit)} />
-            <Stat label="Diskon" value={formatRupiah(data.discount)} />
-          </div>
+        {unsynced > 0 && (
+          <p role="status" className="flex items-center gap-2 rounded-md border bg-warning-soft px-3 py-2 text-sm font-medium text-warning">
+            <CircleAlert className="size-4 shrink-0" aria-hidden />
+            {unsynced} transaksi di perangkat ini belum terkirim dan belum masuk laporan.
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="flex items-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-medium text-destructive">
+            <CircleAlert className="size-4 shrink-0" aria-hidden /> {error}
+          </p>
+        )}
 
-          {data.sales_count === 0 && <p className="text-muted-foreground">Belum ada transaksi pada {multi ? "rentang" : "tanggal"} ini.</p>}
-
-          {multi && data.daily.length > 1 && (
-            <Section title="Per hari">
-              <table className="w-full text-[15px]">
-                <thead><tr><th className={th}>Tanggal</th><th className={`${th} text-right`}>Transaksi</th><th className={`${th} text-right`}>Omzet</th><th className={`${th} text-right`}>Laba kotor</th></tr></thead>
-                <tbody>
-                  {data.daily.map((d) => (
-                    <tr key={d.date} className="border-t">
-                      <td className="py-2 pr-4">{longDate(d.date)}</td>
-                      <td className={num}>{d.sales_count}</td>
-                      <td className={num}>{formatRupiah(d.total)}</td>
-                      <td className={num}>{formatRupiah(d.gross_profit)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Section>
-          )}
-
-          {data.sales_count > 0 && (
-            <div className="grid gap-5 md:grid-cols-2">
-              <Section title="Per metode bayar">
-                <table className="w-full text-[15px]">
-                  <thead><tr><th className={th}>Metode</th><th className={`${th} text-right`}>Transaksi</th><th className={`${th} text-right`}>Jumlah</th></tr></thead>
-                  <tbody>
-                    {data.by_payment.map((p) => (
-                      <tr key={p.method} className="border-t">
-                        <td className="py-2 pr-4">{METHOD_LABEL[p.method] ?? p.method}</td>
-                        <td className={num}>{p.count}</td>
-                        <td className={num}>{formatRupiah(p.amount)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </Section>
-              <Section title="Per kasir">
-                <table className="w-full text-[15px]">
-                  <thead><tr><th className={th}>Kasir</th><th className={`${th} text-right`}>Transaksi</th><th className={`${th} text-right`}>Total</th></tr></thead>
-                  <tbody>
-                    {data.by_cashier.map((c) => (
-                      <tr key={c.cashier_id} className="border-t">
-                        <td className="py-2 pr-4">{c.name || "Tidak dikenal"}</td>
-                        <td className={num}>{c.sales_count}</td>
-                        <td className={num}>{formatRupiah(c.total)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </Section>
+        {!data ? (
+          !error && <Skeleton className="h-40" />
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <Stat label="Omzet" value={formatRupiah(data.total)} />
+              <Stat label="Transaksi" value={String(data.sales_count)} />
+              <Stat label="Laba kotor" value={formatRupiah(data.gross_profit)} />
+              <Stat label="Diskon" value={formatRupiah(data.discount)} />
             </div>
-          )}
 
-          {data.top_products.length > 0 && (
-            <Section title="Produk terlaris">
-              <table className="w-full text-[15px]">
-                <thead><tr><th className={th}>Produk</th><th className={`${th} text-right`}>Terjual</th><th className={`${th} text-right`}>Pendapatan</th></tr></thead>
-                <tbody>
-                  {data.top_products.map((p) => (
-                    <tr key={p.product_id} className="border-t">
-                      <td className="py-2 pr-4">{p.name}</td>
-                      <td className={num}>{p.qty}</td>
-                      <td className={num}>{formatRupiah(p.revenue)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Section>
-          )}
+            {data.sales_count === 0 && <p className="text-muted-foreground">Belum ada transaksi pada {multi ? "rentang" : "tanggal"} ini.</p>}
 
-          <Section title="Shift">
-            {data.shifts.length === 0 ? (
-              <p className="text-muted-foreground">Tidak ada shift yang dibuka pada {multi ? "rentang" : "tanggal"} ini.</p>
-            ) : (
-              <table className="w-full text-[15px]">
-                <thead>
-                  <tr>
-                    <th className={th}>Kasir</th>
-                    <th className={th}>Jam</th>
-                    <th className={`${th} text-right`}>Modal</th>
-                    <th className={`${th} text-right`}>Seharusnya</th>
-                    <th className={`${th} text-right`}>Uang fisik</th>
-                    <th className={th}>Selisih</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.shifts.map((s) => (
-                    <tr key={s.id} className="border-t align-top">
-                      <td className="py-2 pr-4">
-                        {s.cashier_name || "Tidak dikenal"}
-                        {s.note && <span className="block text-xs text-muted-foreground">{s.note}</span>}
-                      </td>
-                      <td className="py-2 pr-4 whitespace-nowrap">{time(s.opened_at)} – {s.closed_at ? time(s.closed_at) : "…"}</td>
-                      <td className={num}>{formatRupiah(s.opening_cash)}</td>
-                      <td className={num}>{s.expected_cash === null ? "-" : formatRupiah(s.expected_cash)}</td>
-                      <td className={num}>{s.counted_cash === null ? "-" : formatRupiah(s.counted_cash)}</td>
-                      <td className="py-2 pl-4">
-                        {s.difference === null ? (
-                          <Badge variant="info">Masih terbuka</Badge>
-                        ) : s.difference === 0 ? (
-                          <Badge variant="success"><CircleCheck /> Pas</Badge>
-                        ) : (
-                          <Badge variant="warning"><CircleAlert /> {differenceLabel(s.difference)}</Badge>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            {multi && data.daily.length > 1 && (
+              <Section title="Per hari">
+                <table className="w-full text-[15px]">
+                  <thead><tr><th className={th}>Tanggal</th><th className={`${th} text-right`}>Transaksi</th><th className={`${th} text-right`}>Omzet</th><th className={`${th} text-right`}>Laba kotor</th></tr></thead>
+                  <tbody>
+                    {data.daily.map((d) => (
+                      <tr key={d.date} className="border-t">
+                        <td className="py-2 pr-4">{longDate(d.date)}</td>
+                        <td className={num}>{d.sales_count}</td>
+                        <td className={num}>{formatRupiah(d.total)}</td>
+                        <td className={num}>{formatRupiah(d.gross_profit)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Section>
             )}
-          </Section>
+
+            {data.sales_count > 0 && (
+              <div className="grid gap-5 md:grid-cols-2">
+                <Section title="Per metode bayar">
+                  <table className="w-full text-[15px]">
+                    <thead><tr><th className={th}>Metode</th><th className={`${th} text-right`}>Transaksi</th><th className={`${th} text-right`}>Jumlah</th></tr></thead>
+                    <tbody>
+                      {data.by_payment.map((p) => (
+                        <tr key={p.method} className="border-t">
+                          <td className="py-2 pr-4">{METHOD_LABEL[p.method] ?? p.method}</td>
+                          <td className={num}>{p.count}</td>
+                          <td className={num}>{formatRupiah(p.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </Section>
+                <Section title="Per kasir">
+                  <table className="w-full text-[15px]">
+                    <thead><tr><th className={th}>Kasir</th><th className={`${th} text-right`}>Transaksi</th><th className={`${th} text-right`}>Total</th></tr></thead>
+                    <tbody>
+                      {data.by_cashier.map((c) => (
+                        <tr key={c.cashier_id} className="border-t">
+                          <td className="py-2 pr-4">{c.name || "Tidak dikenal"}</td>
+                          <td className={num}>{c.sales_count}</td>
+                          <td className={num}>{formatRupiah(c.total)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </Section>
+              </div>
+            )}
+
+            {data.top_products.length > 0 && (
+              <Section title="Produk terlaris">
+                <table className="w-full text-[15px]">
+                  <thead><tr><th className={th}>Produk</th><th className={`${th} text-right`}>Terjual</th><th className={`${th} text-right`}>Pendapatan</th></tr></thead>
+                  <tbody>
+                    {data.top_products.map((p) => (
+                      <tr key={p.product_id} className="border-t">
+                        <td className="py-2 pr-4">{p.name}</td>
+                        <td className={num}>{p.qty}</td>
+                        <td className={num}>{formatRupiah(p.revenue)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Section>
+            )}
+
+            <Section title="Shift">
+              {data.shifts.length === 0 ? (
+                <p className="text-muted-foreground">Tidak ada shift yang dibuka pada {multi ? "rentang" : "tanggal"} ini.</p>
+              ) : (
+                <table className="w-full text-[15px]">
+                  <thead>
+                    <tr>
+                      <th className={th}>Kasir</th>
+                      <th className={th}>Jam</th>
+                      <th className={`${th} text-right`}>Modal</th>
+                      <th className={`${th} text-right`}>Seharusnya</th>
+                      <th className={`${th} text-right`}>Uang fisik</th>
+                      <th className={th}>Selisih</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.shifts.map((s) => (
+                      <tr key={s.id} className="border-t align-top">
+                        <td className="py-2 pr-4">
+                          {s.cashier_name || "Tidak dikenal"}
+                          {s.note && <span className="block text-xs text-muted-foreground">{s.note}</span>}
+                        </td>
+                        <td className="py-2 pr-4 whitespace-nowrap">{time(s.opened_at)} – {s.closed_at ? time(s.closed_at) : "…"}</td>
+                        <td className={num}>{formatRupiah(s.opening_cash)}</td>
+                        <td className={num}>{s.expected_cash === null ? "-" : formatRupiah(s.expected_cash)}</td>
+                        <td className={num}>{s.counted_cash === null ? "-" : formatRupiah(s.counted_cash)}</td>
+                        <td className="py-2 pl-4">
+                          {s.difference === null ? (
+                            <Badge variant="info">Masih terbuka</Badge>
+                          ) : s.difference === 0 ? (
+                            <Badge variant="success"><CircleCheck /> Pas</Badge>
+                          ) : (
+                            <Badge variant="warning"><CircleAlert /> {differenceLabel(s.difference)}</Badge>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </Section>
+          </>
+        )}
+        {data && createPortal(<ReportPrint data={data} storeName={store?.name ?? "Kasirgesit"} address={store?.address ?? ""} />, document.body)}
         </>
       )}
-      {data && createPortal(<ReportPrint data={data} storeName={store?.name ?? "Kasirgesit"} address={store?.address ?? ""} />, document.body)}
     </div>
   )
 }

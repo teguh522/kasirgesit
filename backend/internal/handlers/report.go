@@ -73,34 +73,10 @@ func (h *Report) Daily(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	const layout = "2006-01-02"
-	q := r.URL.Query()
-	today := time.Now().In(loc).Format(layout)
-	fromS, toS := q.Get("from"), q.Get("to")
-	if d := q.Get("date"); d != "" && fromS == "" && toS == "" {
-		fromS, toS = d, d
-	}
-	if fromS == "" && toS == "" {
-		fromS, toS = today, today
-	} else if fromS == "" {
-		fromS = toS
-	} else if toS == "" {
-		toS = fromS
-	}
-	start, err1 := time.ParseInLocation(layout, fromS, loc)
-	last, err2 := time.ParseInLocation(layout, toS, loc)
-	if err1 != nil || err2 != nil || start.Format(layout) != fromS || last.Format(layout) != toS {
-		httpx.Error(w, http.StatusBadRequest, "Tanggal tidak valid. Gunakan format TTTT-BB-HH, misalnya 2026-12-10.")
+	fromS, toS, start, end, ok := parseRange(w, r, loc)
+	if !ok {
 		return
 	}
-	if last.Before(start) {
-		httpx.Error(w, http.StatusBadRequest, "Tanggal Sampai tidak boleh sebelum tanggal Dari. Perbaiki rentang tanggal Anda.")
-		return
-	}
-	if last.Sub(start) > maxReportDays*24*time.Hour {
-		httpx.Error(w, http.StatusBadRequest, "Rentang terlalu panjang. Pilih maksimal 1 tahun (366 hari).")
-		return
-	}
-	end := last.AddDate(0, 0, 1)
 	day := fromS
 	claims, _ := middleware.FromContext(r.Context())
 	store := claims.StoreID
@@ -221,4 +197,38 @@ func (h *Report) Daily(w http.ResponseWriter, r *http.Request) {
 		"cost": cost, "gross_profit": sum.Total - cost,
 		"by_payment": byPayment, "by_cashier": byCashier, "top_products": top, "shifts": shifts,
 	})
+}
+
+// parseRange membaca from/to (atau date) dengan aturan yang sama untuk semua laporan.
+// Bila tidak valid, menulis 400 dan mengembalikan ok=false. end adalah awal hari setelah `to`.
+func parseRange(w http.ResponseWriter, r *http.Request, loc *time.Location) (fromS, toS string, start, end time.Time, ok bool) {
+	const layout = "2006-01-02"
+	q := r.URL.Query()
+	today := time.Now().In(loc).Format(layout)
+	fromS, toS = q.Get("from"), q.Get("to")
+	if d := q.Get("date"); d != "" && fromS == "" && toS == "" {
+		fromS, toS = d, d
+	}
+	if fromS == "" && toS == "" {
+		fromS, toS = today, today
+	} else if fromS == "" {
+		fromS = toS
+	} else if toS == "" {
+		toS = fromS
+	}
+	start, err1 := time.ParseInLocation(layout, fromS, loc)
+	last, err2 := time.ParseInLocation(layout, toS, loc)
+	if err1 != nil || err2 != nil || start.Format(layout) != fromS || last.Format(layout) != toS {
+		httpx.Error(w, http.StatusBadRequest, "Tanggal tidak valid. Gunakan format TTTT-BB-HH, misalnya 2026-12-10.")
+		return
+	}
+	if last.Before(start) {
+		httpx.Error(w, http.StatusBadRequest, "Tanggal Sampai tidak boleh sebelum tanggal Dari. Perbaiki rentang tanggal Anda.")
+		return
+	}
+	if last.Sub(start) > maxReportDays*24*time.Hour {
+		httpx.Error(w, http.StatusBadRequest, "Rentang terlalu panjang. Pilih maksimal 1 tahun (366 hari).")
+		return
+	}
+	return fromS, toS, start, last.AddDate(0, 0, 1), true
 }

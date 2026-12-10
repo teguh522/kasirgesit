@@ -49,6 +49,7 @@ Semua data dibatasi ke `store_id` dari token; klien tidak pernah mengirim `store
 | POST | `/api/sync/transactions` | admin, cashier | Ada (tahap 4) |
 | POST | `/api/sync/shifts` | admin, cashier | Ada (tahap 5) |
 | GET | `/api/reports/daily` | admin | Ada (tahap 5; rentang tanggal: tahap 5d) |
+| GET | `/api/reports/stock` | admin | Ada (tahap 5e) |
 | POST | `/api/products/{id}/restock` | admin | Ada (tahap 5b) |
 | POST | `/api/products/import` | admin | Ada (tahap 5b) |
 
@@ -269,3 +270,23 @@ Query hari tunggal: `date=YYYY-MM-DD` (opsional; bawaan hari ini). Hari dihitung
 - `by_payment` mengelompokkan `payments` per metode; `count` = jumlah transaksi yang memakai metode itu. `top_products`: 10 teratas menurut `qty`, lalu `revenue`. Hanya transaksi berstatus `completed`.
 - `shifts`: shift yang **dibuka** pada hari itu; `difference = counted_cash − expected_cash` (null bila belum ditutup).
 - Hari tanpa transaksi mengembalikan angka 0 dan larik kosong (bukan `null`).
+
+## GET /api/reports/stock (admin)
+
+**Status: Selesai (tahap 5e).** Laporan stok: kondisi stok **saat ini** plus pergerakan (terjual dan barang masuk) pada rentang tanggal. Kode: `backend/internal/handlers/report_stock.go`.
+
+Query: `from=YYYY-MM-DD&to=YYYY-MM-DD` (opsional; bawaan hari ini; aturan validasi, zona Asia/Jakarta, dan batas 366 hari sama dengan `/api/reports/daily`; `400` bila tidak valid). `from`/`to` hanya memengaruhi kolom pergerakan `sold_qty` dan `restock_qty`; kolom `stock` selalu stok server **sekarang** (bukan stok pada tanggal itu).
+
+```json
+{
+  "from": "2026-12-01", "to": "2026-12-10", "timezone": "Asia/Jakarta", "generated_at": "2026-12-10T05:56:00Z",
+  "summary": {"product_count": 120, "total_stock": 3400, "cost_value": 9800000, "sell_value": 13200000, "out_count": 4, "low_count": 9},
+  "items": [{"product_id": "uuid", "barcode": "8991234500011", "name": "Indomie Goreng", "category": "Makanan", "unit": "pcs",
+             "stock": 3, "min_stock": 5, "cost_price": 3000, "sell_price": 3500, "stock_value": 9000,
+             "status": "low", "sold_qty": 40, "restock_qty": 24}]
+}
+```
+- Hanya produk **aktif dan belum dihapus**. `status`: `out` bila `stock <= 0`, `low` bila `stock <= min_stock` (dan `min_stock > 0`), selain itu `ok`. Urutan: `out`, `low`, `ok`; di dalam status urut nama.
+- `stock_value` = `max(stock, 0) × cost_price` (nilai persediaan menurut harga beli; stok minus tidak mengurangi nilai). `summary.cost_value` = Σ `stock_value`; `sell_value` = Σ `max(stock,0) × sell_price`; `total_stock` = Σ `max(stock,0)`.
+- `sold_qty` = Σ jumlah keluar `stock_movements` berasalan `sale`; `restock_qty` = Σ jumlah masuk berasalan `restock`, keduanya untuk `created_at` dalam rentang. `created_at` adalah **waktu server menyimpan** pergerakan, jadi penjualan offline dihitung pada hari ia berhasil dikirim, bukan hari transaksi.
+- Seluruh produk dikembalikan (tanpa paginasi; batas praktis ribuan baris sama dengan `GET /api/products`).

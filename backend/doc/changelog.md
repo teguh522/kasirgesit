@@ -2,6 +2,14 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-10 — Rapikan menu Laporan di HP (Selesai)
+- Header Laporan di layar < 640px ditata ulang (chip, pintasan, Dari/Sampai, Muat, Cetak/Unduh berbentuk kolom rapi, tanpa geser horizontal); `DatePicker` menampilkan tanggal singkat di HP. Hanya frontend. Dokumen diubah: frontend.md.
+
+### 2026-12-10 — Laporan stok, tahap 5e (Selesai)
+- Endpoint baru `GET /api/reports/stock` (admin): stok saat ini, nilai persediaan, status Habis/Menipis/Aman, serta jumlah terjual dan barang masuk pada rentang tanggal.
+- Halaman Laporan mendapat tab **Stok** dengan filter status, pencarian, cetak/PDF, dan unduh Excel (CSV). Tidak ada perubahan skema.
+- Dokumen diubah: api.md, frontend.md, roadmap.md, README.md.
+
 ### 2026-12-10 — Laporan per rentang tanggal: cetak/PDF dan Excel, tahap 5d (Selesai)
 - `GET /api/reports/daily` menerima `from`/`to` (maks 366 hari) dan mengembalikan `daily` (rincian per hari). `date=` tetap berlaku.
 - Halaman Laporan: pemilih Dari/Sampai, tombol Cetak / simpan PDF (tata letak A4) dan Unduh Excel (CSV `;`, UTF-8 BOM).

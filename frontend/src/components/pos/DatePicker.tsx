@@ -2,6 +2,7 @@ import { useState } from "react"
 import { CalendarIcon } from "lucide-react"
 import { id } from "date-fns/locale"
 
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -25,17 +26,22 @@ interface DatePickerProps {
   max?: string
   /** Tanggal paling awal yang boleh dipilih (YYYY-MM-DD). */
   min?: string
+  /** Kelas tambahan untuk tombol (mis. lebar). Bawaan lebar tetap 13rem. */
+  className?: string
 }
 
-export function DatePicker({ id: htmlId, value, onChange, max, min }: DatePickerProps) {
+export function DatePicker({ id: htmlId, value, onChange, max, min, className }: DatePickerProps) {
   const [open, setOpen] = useState(false)
   const selected = parse(value)
   const label = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric" }).format(selected)
+  // Di layar sempit dipendekkan agar dua pemilih muat berdampingan.
+  const short = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(selected)
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button id={htmlId} variant="secondary" className="h-control w-52 justify-start" />}>
-        <CalendarIcon /> {label}
+      <PopoverTrigger render={<Button id={htmlId} variant="secondary" className={cn("h-control justify-start", className ?? "w-52")} />}>
+        <CalendarIcon /> <span className="truncate sm:hidden">{short}</span>
+        <span className="hidden sm:inline">{label}</span>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-0">
         <Calendar

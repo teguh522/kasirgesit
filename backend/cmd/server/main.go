@@ -80,6 +80,7 @@ func main() {
 	handle("POST /api/sync/transactions", syncH.Transactions, authed, staff)
 	handle("POST /api/sync/shifts", syncH.Shifts, authed, staff)
 	handle("GET /api/reports/daily", reportH.Daily, authed, admin)
+	handle("GET /api/reports/stock", reportH.Stock, authed, admin)
 
 	handle("GET /api/users", users.List, authed, admin)
 	handle("POST /api/users", users.Create, authed, admin)
