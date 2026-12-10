@@ -25,6 +25,8 @@ type Auth struct {
 	DB      *gorm.DB
 	Secret  []byte
 	limiter *loginLimiter
+	// TrustProxy: ambil alamat klien dari X-Forwarded-For (hanya di belakang proxy tepercaya).
+	TrustProxy bool
 }
 
 func NewAuth(db *gorm.DB, secret []byte) *Auth {
@@ -47,7 +49,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Username = strings.ToLower(strings.TrimSpace(req.Username))
-	key := req.Username + "|" + clientIP(r)
+	key := req.Username + "|" + clientIP(r, a.TrustProxy)
 	if !a.limiter.allow(key) {
 		httpx.Error(w, http.StatusTooManyRequests, "Terlalu banyak percobaan masuk. Tunggu 1 menit lalu coba lagi.")
 		return
@@ -93,8 +95,17 @@ func (a *Auth) Me(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, u)
 }
 
-func clientIP(r *http.Request) string {
-	// RemoteAddr saja: header X-Forwarded-For bisa dipalsukan klien.
+// clientIP: secara bawaan hanya RemoteAddr (X-Forwarded-For bisa dipalsukan klien). Bila trustProxy,
+// dipakai entri TERAKHIR X-Forwarded-For, yaitu yang ditambahkan proxy tepercaya kita sendiri.
+func clientIP(r *http.Request, trustProxy bool) string {
+	if trustProxy {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
+				return ip
+			}
+		}
+	}
 	addr := r.RemoteAddr
 	if i := strings.LastIndex(addr, ":"); i > 0 {
 		return addr[:i]

@@ -1,5 +1,6 @@
 import { api } from "@/lib/api"
 import { db, type Product } from "@/db/db"
+import { UNSYNCED } from "@/db/sales"
 import { applyPendingStock, pendingMap } from "@/db/stock"
 
 const LAST_SYNC = "products.lastSync"
@@ -21,7 +22,7 @@ export async function pullProducts(): Promise<number> {
     const kept = rows.filter((r) => !r.deleted_at).map(({ deleted_at: _d, ...p }) => p as Product)
     await db.transaction("rw", db.products, db.meta, db.sales, async () => {
       // Stok tampil = stok server - transaksi yang belum terkirim (lihat offline-sync.md).
-      const pending = pendingMap(await db.sales.where("sync_status").equals("pending").toArray())
+      const pending = pendingMap(await db.sales.where("sync_status").anyOf(UNSYNCED).toArray())
       if (removed.length) await db.products.bulkDelete(removed)
       if (kept.length) await db.products.bulkPut(applyPendingStock(kept, pending))
       since = rows[rows.length - 1].updated_at

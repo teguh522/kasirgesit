@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { CircleAlert } from "lucide-react"
+import { CircleAlert, RefreshCw, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -14,6 +14,9 @@ import { getPaper, setPaper, type Paper } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { useTheme, type Theme } from "@/hooks/useTheme"
 import { readStoreProfile, useSync, type StoreProfile } from "@/sync/SyncProvider"
+import { retryFailed } from "@/sync/sales"
+import { retryFailedShifts } from "@/sync/shifts"
+import { formatDateTime } from "@/lib/format"
 
 function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
   return (
@@ -38,11 +41,14 @@ function Choice<T extends string>({ label, value, options, onChange }: { label: 
 
 export function Settings() {
   const { user } = useAuth()
-  const { online } = useSync()
+  const { online, syncing, syncNow } = useSync()
   const isAdmin = user?.role === "admin"
   const canEditStore = isAdmin && online
   const store = useLiveQuery(readStoreProfile, [], undefined)
   const deviceCode = useLiveQuery(() => db.meta.get("device.code").then((r) => r?.value), [], undefined)
+  const pending = useLiveQuery(() => db.sales.where("sync_status").equals("pending").count(), [], 0)
+  const failedShifts = useLiveQuery(() => db.shifts.where("sync_status").equals("failed").toArray(), [], [])
+  const failed = useLiveQuery(() => db.sales.where("sync_status").equals("failed").toArray(), [], [])
   const [theme, setTheme] = useTheme()
   const [paper, setPaperState] = useState<Paper>(getPaper)
 
@@ -122,6 +128,67 @@ export function Settings() {
 
       <Card className="shadow-card">
         <CardHeader>
+          <CardTitle className="text-lg font-bold">Sinkronisasi</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <p className="text-[15px]">
+            {pending === 0 && failed.length === 0 && failedShifts.length === 0
+              ? "Semua transaksi sudah terkirim ke server."
+              : `${pending} transaksi menunggu dikirim, ${failed.length + failedShifts.length} ditolak server.`}
+          </p>
+          {failedShifts.length > 0 && (
+            <ul className="grid gap-2" aria-label="Shift gagal dikirim">
+              {failedShifts.map((s) => (
+                <li key={s.id} className="flex flex-wrap items-center gap-3 rounded-md border bg-accent p-3">
+                  <CircleAlert className="size-5 shrink-0 text-destructive" strokeWidth={1.75} aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold">Shift {formatDateTime(s.opened_at)}</p>
+                    <p className="text-sm text-muted-foreground">{s.sync_error}</p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      void retryFailedShifts([s.id]).then(() => syncNow())
+                    }}
+                  >
+                    <RotateCcw strokeWidth={1.75} /> Coba kirim lagi
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {failed.length > 0 && (
+            <ul className="grid gap-2" aria-label="Transaksi gagal dikirim">
+              {failed.map((s) => (
+                <li key={s.id} className="flex flex-wrap items-center gap-3 rounded-md border bg-accent p-3">
+                  <CircleAlert className="size-5 shrink-0 text-destructive" strokeWidth={1.75} aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <p className="num text-sm font-semibold">{s.receipt_no}</p>
+                    <p className="text-sm text-muted-foreground">{s.sync_error}</p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      void retryFailed([s.id]).then(() => syncNow())
+                    }}
+                  >
+                    <RotateCcw strokeWidth={1.75} /> Coba kirim lagi
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div>
+            <Button variant="secondary" disabled={!online || syncing} onClick={() => void syncNow()}>
+              <RefreshCw className={cn(syncing && "animate-spin")} strokeWidth={1.75} /> Kirim sekarang
+            </Button>
+            {!online && <p className="mt-2 text-xs text-muted-foreground">Tidak ada internet. Transaksi dikirim otomatis saat tersambung.</p>}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="shadow-card">
+        <CardHeader>
           <CardTitle className="text-lg font-bold">Perangkat ini</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-5">
@@ -148,7 +215,7 @@ export function Settings() {
           </div>
           <div className="grid gap-1">
             <Label>Kode perangkat</Label>
-            <p className="num font-semibold">{deviceCode ?? "Dibuat saat transaksi pertama"}</p>
+            <p className="num font-semibold">{deviceCode ?? "Dibuat saat shift atau transaksi pertama"}</p>
             <p className="text-xs text-muted-foreground">Menjadi awalan nomor struk agar tidak bentrok antar perangkat.</p>
           </div>
         </CardContent>

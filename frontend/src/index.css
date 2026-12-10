@@ -151,6 +151,15 @@
 @utility h-control {
   height: var(--size-control);
 }
+/* Tombol ikon persegi: 40px (admin) dan 48px (kasir). */
+@utility size-control {
+  width: var(--size-control);
+  height: var(--size-control);
+}
+@utility size-touch {
+  width: var(--size-touch);
+  height: var(--size-touch);
+}
 /* Angka uang: lebar digit sama, rata di tabel. */
 @utility num {
   font-variant-numeric: tabular-nums;

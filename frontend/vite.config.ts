@@ -10,10 +10,10 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg'],
+      includeAssets: ['favicon.ico', 'favicon.svg', 'favicon-16.png', 'favicon-32.png', 'favicon-48.png', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Kasirgesit',
-        short_name: 'Kasirgesit',
+        name: 'KasirGesit',
+        short_name: 'KasirGesit',
         description: 'Aplikasi kasir yang tetap jalan saat internet mati.',
         lang: 'id',
         start_url: '/',
@@ -21,9 +21,10 @@ export default defineConfig({
         background_color: '#faf7f7',
         theme_color: '#b4141e',
         icons: [
-          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icon-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
@@ -38,6 +39,7 @@ export default defineConfig({
     alias: { '@': path.resolve(import.meta.dirname, 'src') },
   },
   server: {
-    proxy: { '/api': 'http://localhost:8080' },
+    // API_PROXY memungkinkan dev/preview menunjuk ke backend di port lain.
+    proxy: { '/api': process.env.API_PROXY ?? 'http://localhost:8080' },
   },
 })

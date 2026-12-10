@@ -2,9 +2,77 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-10 — Folder Logo-KasirGesit tidak di-git (Selesai)
+- Atas permintaan: `Logo-KasirGesit/` masuk `.gitignore`. Aset yang dipakai aplikasi sudah disalin ke `frontend/public/` dan `frontend/src/assets/logo/` sehingga build (termasuk `Dockerfile`, yang sudah mengabaikannya lewat `.dockerignore`) tidak terpengaruh.
+- Dokumen diubah: frontend.md (bagian Logo dan ikon).
+
+### 2026-12-10 — nginx.conf hanya HTTP, HTTPS oleh certbot (Selesai)
+- Atas permintaan: `deploy/nginx.conf` kini hanya satu blok `server` port 80 (proxy ke `127.0.0.1:8080`, gzip, batas body, `X-Forwarded-For` ditimpa). Blok 443, jalur sertifikat, HSTS, dan jalur ACME dihapus; `certbot --nginx` yang menulisnya.
+- Dokumen diubah: deployment.md (bagian nginx dan HTTPS, catatan keamanan), security.md, architecture.md, roadmap.md.
+- Diuji: `nginx -t` dan proxy HTTP (health, SPA, `/api/*` 404, header aplikasi, pembatas login dengan XFF palsu) pada container nginx uji. Belum diuji: certbot sungguhan di server.
+
+### 2026-12-10 — Proxy produksi diganti nginx (Selesai)
+- Atas permintaan: tanpa Caddy. `deploy/Caddyfile` dihapus; `deploy/nginx.conf` ditambah (hanya berkas konfigurasi; nginx dipasang dan dikelola di server, bukan di compose). Service `caddy` dihapus dari `docker-compose.prod.yml`; `app` kini dipublikasikan **hanya** di `127.0.0.1:${APP_PORT:-8080}`.
+- Dokumen diubah: deployment.md, architecture.md, security.md, roadmap.md, README.md, .env.example, changelog.md (catatan tahap 6 di bawah yang menyebut Caddy kini usang).
+- Diuji: `docker compose config` valid; `nginx -t` sukses; nginx (container uji, port dan sertifikat sementara) di depan `app`: health lewat HTTPS 200, HTTP dialihkan 301, header (HSTS, CSP, X-Frame-Options), fallback SPA, `/api/*` JSON 404, dan pembatas login tetap memblokir percobaan ke-6 walau tiap permintaan memalsukan `X-Forwarded-For` berbeda (karena nginx menimpa header itu). Temuan: `text/javascript` ditambahkan ke `gzip_types` (Go mengirim tipe itu untuk JS).
+- Belum diuji: nginx sungguhan di server Anda dengan sertifikat Let's Encrypt, dan perpanjangan sertifikat.
+
+### 2026-12-10 — Rilis produksi, tahap 6 (Selesai)
+- Satu binary Go menyajikan frontend (`internal/web`, `go:embed`) dengan cache PWA yang benar dan header keamanan; `Dockerfile` bertahap; `docker-compose.prod.yml` (app + Postgres; HTTPS lewat nginx buatan Anda dengan `deploy/nginx.conf`); `scripts/backup.sh`; dokumen baru deployment.md.
+- Perubahan perilaku: `GET /api/health` kini memeriksa database (503 bila gagal); `/api/*` tak dikenal menjawab JSON 404; env baru `TRUSTED_PROXY` (pembatas login memakai `X-Forwarded-For` bila `true`).
+- Dokumen diubah: deployment.md (baru), README.md, roadmap.md, architecture.md, security.md, api.md, dev-workflow.md.
+- Diuji: 12 tes Go baru (penyaji SPA: cache, fallback, 404 berekstensi, path traversal, tanpa frontend; `clientIP` dengan/ tanpa proxy tepercaya; header keamanan); stack penuh `docker compose` (db + app + caddy) dibangun dan dijalankan lokal: health 200 lewat HTTPS, redirect HTTP→HTTPS, header (CSP, HSTS, nosniff, DENY), gzip, `assets/*` immutable, `sw.js`/index no-cache, deep link SPA, `/api/*` tak dikenal JSON 404, login, db tidak membuka port; Chrome: login, buka shift, jual, transaksi sampai ke server, muat ulang saat offline tetap membuka aplikasi (service worker), tanpa galat konsol atau pelanggaran CSP; backup → hapus data → pulihkan → data kembali, retensi menghapus berkas lama.
+- Belum diuji: penerbitan sertifikat Let's Encrypt sungguhan (butuh domain publik), jadwal cron backup, rilis ulang pada data yang sudah berisi dengan perubahan skema.
+- Catatan: image dasar (`node:24-alpine`, `golang:1.27-alpine`, `alpine:3.22`, `caddy:2-alpine`, `postgres:17-alpine`) memakai tag mengambang; kunci versi bila ingin build yang bisa diulang persis.
+
+
+### 2026-12-10 — Logo dan favicon resmi (Selesai)
+- Memakai aset dari `Logo-KasirGesit/`: favicon (ico/svg/png), apple-touch-icon, ikon PWA (any + maskable) menggantikan ikon sementara; logo di navigasi samping dan halaman Login (komponen `Logo.tsx`).
+- Dokumen diubah: frontend.md (bagian PWA dan Logo dan ikon).
+- Nama tampil diseragamkan menjadi "KasirGesit" (judul tab dan manifes PWA).
+- Diuji: manifes memuat 4 ikon (2 `any`, 2 `maskable`), semua berkas favicon/ikon terlayani (200), halaman Login menampilkan logo di tema terang dan gelap tanpa 404. Belum diuji: pemasangan PWA di HP sungguhan (tampilan ikon maskable).
+
+### 2026-12-10 — Barang masuk dan impor CSV, tahap 5b (Selesai)
+- `POST /api/products/{id}/restock` (tambah stok + kartu stok `restock` + harga beli opsional) dan `POST /api/products/import` (upsert menurut barcode, semua-atau-tidak-sama-sekali, stok produk yang sudah ada tidak ditimpa); kolom `stock_movements.note`; dialog Barang masuk dan Impor CSV di halaman Produk.
+- Keputusan: hanya admin dan online (tanpa antrean offline); format CSV saja, `.xlsx` ditunda (butuh pustaka); desimal pada harga ditolak, tidak dibulatkan; pemisah `,` atau `;` terdeteksi otomatis.
+- Dokumen diubah: roadmap.md, data-model.md, api.md, offline-sync.md, frontend.md, security.md.
+- Perubahan kecil: `ApiError` di klien kini membawa `rows` (rincian galat per baris dari server).
+- Diuji: 6 fungsi tes Go baru di Postgres 17 sekali pakai (barang masuk: stok, kartu stok, harga beli, memulihkan stok minus, 422/404/403, isolasi toko; impor: tambah+perbarui tanpa menimpa stok, impor ulang aman, semua-atau-tidak-sama-sekali dengan galat per baris, batas, kasir 403, isolasi toko, produk terhapus); 11 tes unit parser CSV; E2E Chrome 14 pemeriksaan (barang masuk lewat UI dan stok lokal ikut, impor dengan galat lalu valid memakai pemisah `;`, BOM, kutip, `Rp`, HP 390px tanpa scroll horizontal, tombol nonaktif offline, kasir tanpa tombol).
+- Belum diuji: berkas CSV ribuan baris asli dari Excel, dan `.xlsx` memang belum didukung.
+
+### 2026-12-10 — Shift kasir dan laporan harian, tahap 5 (Selesai)
+- Tabel `shifts`; `POST /api/sync/shifts` (idempoten); `sales.shift_id` kini terisi dan divalidasi; `GET /api/reports/daily` (admin); Dexie v3 (`shifts`); kartu Buka/Tutup shift di layar Kasir; halaman Laporan.
+- Keputusan: penjualan wajib dalam shift terbuka (satu per perangkat); shift dikirim sebelum transaksi; shift tertutup tidak bisa diubah; laporan hanya admin dan online; hari laporan di zona Asia/Jakarta; laba kotor = total − Σ(qty × harga modal).
+- Barang masuk dan impor CSV dipindah ke tahap 5b agar shift dan laporan bisa dipakai lebih dulu.
+- Dokumen diubah: roadmap.md, README.md, data-model.md, api.md, offline-sync.md, frontend.md, security.md.
+- Bug yang ditemukan saat uji: kode perangkat sebelumnya baru dibuat pada transaksi pertama, sehingga shift yang dibuka lebih dulu terkirim dengan `device_id` kosong (server menjawab 400). Sekarang dibuat saat pertama dibutuhkan (`db/device.ts`).
+- Diuji: 10 fungsi tes Go baru (validasi shift, sinkron shift buka/tutup/ulang, isolasi toko, transaksi dengan shift, laporan: total, laba, batas hari 23:59/00:00 WIB, hari kosong, isolasi toko, 403 kasir, tanggal salah, daftar shift) di Postgres 17 sekali pakai; 4 tes unit frontend (`lib/shift.ts`); E2E Chrome 17 pemeriksaan (buka shift offline, jual, tutup dengan selisih, kirim saat online, laporan di server dan UI, HP 390px tanpa scroll horizontal, kasir tanpa menu Laporan). Belum diuji: dua perangkat dengan shift terbuka bersamaan, laporan dengan data besar.
+
+### 2026-12-10 — Sinkron transaksi tahap 4 (Selesai)
+- Tabel `sales`, `sale_items`, `payments`, `stock_movements`; endpoint `POST /api/sync/transactions` (idempoten, validasi ulang aritmetika, stok atomik, boleh minus); worker kirim di klien; status `synced`/`failed`; kartu Sinkronisasi di Pengaturan.
+- Keputusan baru: staf mana pun boleh mengirim transaksi kasir lain (perangkat dipakai bergantian), pengirim dicatat di `synced_by`; transaksi `failed` tetap mengurangi stok lokal dan tidak bisa dihapus; urutan wajib kirim lalu tarik.
+- Dokumen diubah: api.md, data-model.md, offline-sync.md, security.md, frontend.md, dev-workflow.md, roadmap.md, README.md.
+- Tambahan kecil: `vite.config.ts` membaca `API_PROXY` agar dev/preview bisa menunjuk backend di port lain.
+- Diuji: 20 tes Go (validasi murni + 15 tes database di Postgres 17 sekali pakai: idempotensi, stok atomik/minus, isolasi toko, tolak/duplikat, urutan hasil) dan E2E Chrome 20 pemeriksaan (jual offline, kirim otomatis saat online, kirim ulang tanpa ganda, ditolak jadi gagal, "Coba kirim lagi"). Belum diuji: beban batch >50 dan dua perangkat bersamaan.
+- Dampak ke tim: `AutoMigrate` menambah 4 tabel; tes Go yang butuh database memakai `TEST_DB_DSN` (Postgres sekali pakai, lihat dev-workflow.md).
+
+### 2026-12-10 — Tinggi tombol diseragamkan (Selesai)
+- Menyederhanakan tinggi tombol menjadi hanya 40px dan 48px; `sm` dibuat 40px. Tombol dalam satu baris/grup wajib sama tinggi. Layar kasir memakai 48px untuk semua tombol aksi.
+- Dokumen diubah: frontend.md (bagian "Aturan tinggi tombol").
+- Dampak ke tim: komponen baru wajib mengikuti aturan ini.
+- **Bug yang ditemukan:** tombol ikon (`size="icon"`, `icon-lg`) memakai kelas `size-control`/`size-touch` yang belum didefinisikan, sehingga tingginya hanya 22px (tombol sinkron/tema di header dan stepper jumlah lebih kecil dari tombol lain). Sekarang utilitas `size-control` (40px) dan `size-touch` (48px) ada di `index.css`.
+- Diperbaiki juga: footer dialog Bayar dan dialog hasil (Batal/Cetak 40px di samping tombol utama 48px), panel keranjang (Tahan pesanan dan Pesanan tertahan 40px di bawah Bayar 48px).
+- Diuji: tinggi tombol diukur di Chrome untuk 12 grup (keranjang, header, dialog bayar/hasil, sheet tertahan, pengaturan, produk, HP); semua seragam per grup.
+
+### 2026-12-10 — Backend membaca .env otomatis (Selesai)
+- `config.LoadDotEnv` memuat `.env` di direktori kerja saat start (tanpa dependensi baru). Environment yang sudah ada menang atas `.env`. File tidak ada dilewati; format salah menghentikan server dengan pesan baris.
+- Dokumen diubah: dev-workflow.md, architecture.md, security.md, README.md, backend/.env.example.
+- Dampak ke tim: tidak perlu lagi `set -a; . ./.env; set +a`. Cara lama tetap bekerja. Server harus dijalankan dari folder `backend/` (`.env` dicari di direktori kerja).
+- Diuji: 5 tes unit Go (`go test ./internal/config`: parsing, environment menang, file tidak ada, error menyebut nomor baris tanpa membocorkan isi, tersambung ke `config.Load`) dan run nyata dengan environment kosong.
+
 ### 2026-12-10 — Layar kasir tahap 3 (Selesai)
 - Layar Kasir (katalog, scan barcode, keranjang, diskon, tahan pesanan, bayar tunai/QRIS/transfer, struk cetak), halaman Pengaturan, `PUT /api/store`, badge "N belum terkirim".
-- Transaksi disimpan lokal di IndexedDB (Dexie **v2**: `sales`, `heldOrders`); belum dikirim ke server (tahap 4). Stok tampil = stok server − transaksi pending.
+- Transaksi disimpan lokal di IndexedDB (Dexie **v2**: `sales`, `heldOrders`); dikirim ke server sejak tahap 4. Stok tampil = stok server − transaksi yang belum diterima server (pending dan failed).
 - Dokumen diubah: api.md, data-model.md, offline-sync.md, frontend.md, roadmap.md, README.md.
 - Dampak ke tim: skema Dexie naik ke v2 (otomatis saat aplikasi dibuka); backend menambah route `PUT /api/store`; dependensi dev baru `vitest` (`npm test`).
 - Penyesuaian dari rencana: `payments[].amount` = total transaksi (bukan uang diterima); saran uang diterima memakai pembulatan 10rb/50rb/100rb; `ConfirmDialog` dan `RupiahInput` dijadikan komponen bersama; daftar pesanan tertahan memakai `Sheet` dari kanan.

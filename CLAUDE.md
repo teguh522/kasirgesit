@@ -30,13 +30,14 @@ backend/    Go (net/http bawaan, GORM, PostgreSQL)
   doc/                  dokumentasi sistem (sumber kebenaran tim)
 frontend/   React + Vite + TypeScript PWA, shadcn/ui, Dexie
 docker-compose.yml      Postgres dev (port 5433)
+docker-compose.prod.yml, Dockerfile, deploy/nginx.conf, scripts/   produksi (backend/doc/deployment.md)
 ```
 
 ## Perintah
 
 ```bash
 docker compose up -d db                      # Postgres dev
-cd backend && go vet ./... && go build ./... # cek backend
+cd backend && go vet ./... && go test ./... && go build ./...   # cek backend
 cd frontend && npx tsc -b && npm test && npm run build   # cek frontend (tipe, tes, build)
 ```
 
@@ -61,6 +62,8 @@ Cara menjalankan lengkap: [README.md](README.md).
 - `npx shadcn@latest add <komponen>` untuk komponen yang **sudah ada** menunggu konfirmasi timpa dan menggantung. Cek `ls frontend/src/components/ui` dulu; tambahkan hanya yang belum ada (atau pakai `--overwrite`, lalu perbaiki lagi `button.tsx`).
 - Komponen shadcn memakai varian `outline` dan ukuran `icon-sm`; keduanya sudah ditambahkan ke `button.tsx`. Pertahankan.
 - TypeScript 7: opsi `baseUrl` sudah dihapus, pakai `paths` saja.
+- Kelas Tailwind kustom (`h-touch`, `h-control`, `size-control`, `size-touch`, `num`) harus didefinisikan lewat `@utility` di `frontend/src/index.css`. Kelas yang tidak didefinisikan **diam-diam diabaikan** (tombol jadi mengecil). Setelah memakai kelas kustom baru, cek ukuran aslinya di browser.
+- Tinggi tombol hanya 40px atau 48px dan harus sama dalam satu baris/grup ([frontend.md](backend/doc/frontend.md#aturan-tinggi-tombol)).
 - Jangan `pkill -f <pola>` (ikut mematikan shell sendiri) dan jangan `pkill node` (mematikan proses Node lain di mesin). Hentikan proses lewat PID dari port (`ss -ltnp | grep :PORT`).
 - Port 5433 dipakai Postgres proyek ini; Postgres lain di mesin pengembang memakai 5432 dan 54321. Jangan sentuh.
 

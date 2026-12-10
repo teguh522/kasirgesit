@@ -1,0 +1,128 @@
+# Deployment produksi
+
+**Status: Selesai (tahap 6).** Cara menjalankan Kasirgesit di server (kasirgesit.com) dengan Docker Compose: satu binary Go yang menyajikan frontend, PostgreSQL, dan HTTPS otomatis.
+
+## Susunan
+
+```
+Internet ──443/80──► nginx (di server, Anda yang kelola) ──► app (binary Go + frontend tertanam) ──► db (PostgreSQL 17)
+                    kompresi, HTTPS (certbot)                127.0.0.1:8080 saja                    volume pgdata
+```
+
+| Bagian | Peran | Port |
+| --- | --- | --- |
+| **nginx** (di luar Docker) | kompresi dan meneruskan ke `app`. Konfigurasi HTTP siap pakai: [deploy/nginx.conf](../../deploy/nginx.conf); **bagian HTTPS ditulis `certbot`** | 80, 443 |
+| `app` (Docker, dibangun dari [Dockerfile](../../Dockerfile)) | API `/api/*` + file frontend (PWA) dari satu proses | **`127.0.0.1:8080` saja** (tidak terjangkau dari luar server) |
+| `db` (Docker, `postgres:17-alpine`) | database | tidak dibuka ke host |
+
+File: [docker-compose.prod.yml](../../docker-compose.prod.yml) (hanya `app` + `db`), [Dockerfile](../../Dockerfile), [deploy/nginx.conf](../../deploy/nginx.conf), [.env.example](../../.env.example) (akar repositori), [scripts/backup.sh](../../scripts/backup.sh). `docker-compose.yml` (Postgres dev di `127.0.0.1:5433`) **tidak** dipakai di produksi. HTTPS/sertifikat **tidak** ditulis di repositori ini: `certbot --nginx` menambahkannya ke konfigurasi nginx di server (lihat di bawah).
+
+## Satu binary: bagaimana frontend ikut
+
+- `Dockerfile` bertahap: (1) Node membangun `frontend/dist`, (2) Go menyalinnya ke `backend/internal/web/dist` lalu `go build` (paket `internal/web` memakai `go:embed`), (3) image akhir kecil (Alpine, pengguna non-root) berisi satu binary.
+- Di luar Docker: `cd frontend && npm run build`, salin isi `frontend/dist/` ke `backend/internal/web/dist/`, lalu `cd backend && go build ./cmd/server`. Tanpa langkah salin, binary tetap jalan dan hanya menyajikan API (halaman web menjawab 404 dengan pesan petunjuk). Isi folder `dist` tidak di-commit (hanya `.gitkeep`).
+- Aturan penyajian: `/api/*` ke API (rute API yang tidak ada = JSON `404`); berkas yang ada disajikan apa adanya; jalur lain **tanpa ekstensi** kembali ke `index.html` (navigasi SPA). Jalur beralur ekstensi yang tidak ada = `404`.
+- **Cache**: `assets/*` (nama berhash) `Cache-Control: public, max-age=31536000, immutable`; `index.html`, `sw.js`, `registerSW.js`, `manifest.webmanifest`, dan berkas lain `no-cache` agar PWA mengambil versi baru setelah rilis.
+- Header keamanan pada semua jawaban: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Content-Security-Policy` ketat (`default-src 'self'`, `style-src 'self' 'unsafe-inline'` karena pustaka UI menyisipkan gaya, `img-src 'self' data:`, `frame-ancestors 'none'`). HSTS dipasang oleh nginx.
+
+## Langkah pertama (server baru)
+
+Prasyarat: Linux dengan Docker Engine + Compose v2 dan nginx; DNS `A`/`AAAA` domain mengarah ke server; port 80 dan 443 terbuka; `certbot` dengan plugin nginx (`python3-certbot-nginx`).
+
+```bash
+git clone <repo> kasirgesit && cd kasirgesit
+cp .env.example .env
+# isi .env (lihat tabel). Bangkitkan rahasia: openssl rand -hex 32
+docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml ps          # app dan db "healthy"
+curl http://127.0.0.1:8080/api/health                 # {"status":"ok"}
+```
+
+Lalu pasang nginx dan HTTPS (lihat bagian berikut). Buka `https://DOMAIN`, masuk dengan `ADMIN_USERNAME` / `ADMIN_PASSWORD`. `ADMIN_PASSWORD` hanya dipakai **sekali** (saat belum ada admin); mengubahnya di `.env` sesudahnya tidak mengganti sandi admin.
+
+### nginx dan HTTPS
+
+[deploy/nginx.conf](../../deploy/nginx.conf) hanya berisi **satu blok `server` HTTP (port 80)**: kompresi, batas ukuran body, dan `proxy_pass http://127.0.0.1:8080`. Tidak ada konfigurasi TLS di sana; certbot yang menulisnya.
+
+```bash
+sudo cp deploy/nginx.conf /etc/nginx/conf.d/kasirgesit.conf        # atau sites-available + symlink
+sudo sed -i 's/kasirgesit.com/DOMAINANDA/' /etc/nginx/conf.d/kasirgesit.conf    # bila domain berbeda
+sudo nginx -t && sudo systemctl reload nginx
+curl -H "Host: DOMAINANDA" http://127.0.0.1/api/health                # {"status":"ok"} lewat nginx (HTTP)
+
+sudo certbot --nginx -d DOMAINANDA                                    # terbitkan sertifikat + tulis blok 443 + alihkan HTTP ke HTTPS
+sudo certbot renew --dry-run                                          # pastikan perpanjangan otomatis jalan
+```
+
+Sesudah certbot, **periksa hasilnya**: `sudo nginx -T | less` seharusnya memuat `listen 443 ssl`, jalur sertifikat, dan pengalihan 301 dari port 80. Opsional: tambahkan HSTS di blok 443 (`add_header Strict-Transport-Security "max-age=31536000" always;`) setelah HTTPS terbukti stabil. Header keamanan lain (CSP, X-Frame-Options, dll.) sudah dikirim aplikasi.
+
+Hal penting di konfigurasi itu (jangan dihapus, dan pertahankan bila certbot menyalin blok):
+- `proxy_set_header X-Forwarded-For $remote_addr;` **menimpa** header dari klien. Server (`TRUSTED_PROXY=true`) memakai entri terakhir sebagai IP klien untuk pembatas login; tanpa baris ini klien bisa memalsukannya.
+- `Host`, `X-Forwarded-Proto` diteruskan; `proxy_read_timeout` 60 detik; `client_max_body_size 2m` (impor CSV ≤ 1 MiB).
+- Cache **tidak** diatur di nginx: aplikasi sudah mengirim `Cache-Control` yang benar (`assets/*` immutable, `sw.js`/`index.html` no-cache). Jangan menambah `expires` atau `proxy_cache` pada `sw.js` dan `index.html`, karena PWA tidak akan memperbarui diri.
+
+### Variabel `.env` (akar repositori)
+
+| Variabel | Wajib | Arti |
+| --- | --- | --- |
+| `DOMAIN` | ya | nama domain (mis. `kasirgesit.com`); dipakai untuk `CORS_ORIGINS` (`https://DOMAIN`) |
+| `POSTGRES_PASSWORD` | ya | sandi database. **Pakai heksadesimal** (`openssl rand -hex 24`): sandi dengan spasi atau tanda kutip merusak DSN |
+| `JWT_SECRET` | ya | ≥ 32 karakter acak (`openssl rand -hex 32`). Mengganti nilainya mengeluarkan semua pengguna (token lama tidak berlaku) |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | ya | admin pertama (≥ 8 karakter) |
+| `STORE_NAME` | tidak | nama toko saat seed pertama (bawaan `Hasna Mart`) |
+| `APP_PORT` | tidak | port `app` di `127.0.0.1` host (bawaan 8080); samakan dengan `proxy_pass` nginx |
+
+`DB_DSN`, `CORS_ORIGINS`, `PORT`, dan `TRUSTED_PROXY=true` diatur oleh `docker-compose.prod.yml`; tidak perlu diisi di `.env`.
+
+## Memperbarui (rilis baru)
+
+```bash
+git pull
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Skema database diperbarui otomatis saat `app` start (`AutoMigrate` hanya **menambah** tabel/kolom, tidak pernah menghapus). **Backup dulu** sebelum rilis yang mengubah skema. Perangkat kasir mengambil versi baru sendiri (service worker `autoUpdate`) saat online; transaksi offline tidak hilang karena tersimpan di IndexedDB.
+
+Rollback: kembalikan commit sebelumnya lalu `up -d --build` lagi. Kolom/tabel yang sudah ditambahkan dibiarkan (kompatibel mundur). Bila data rusak, pulihkan dari backup (di bawah).
+
+## Backup dan pemulihan
+
+```bash
+./scripts/backup.sh                    # tulis backups/kasirgesit-YYYYMMDD-HHMMSS.dump, simpan 14 hari terakhir
+```
+
+- Format `pg_dump -Fc` (terkompresi). Folder `backups/` tidak di-commit. Variabel `BACKUP_DIR` dan `KEEP_DAYS` mengubah lokasi dan lama simpan.
+- **Jadwalkan** (cron harian jam 02.00): `0 2 * * * cd /opt/kasirgesit && ./scripts/backup.sh >> backups/backup.log 2>&1`.
+- **Salin keluar server** (rsync/rclone/unggah ke penyimpanan lain). Backup di disk yang sama dengan database tidak melindungi dari disk rusak.
+- Pulihkan (menimpa isi database!):
+
+```bash
+docker compose -f docker-compose.prod.yml stop app
+docker compose -f docker-compose.prod.yml exec -T db dropdb -U kasirgesit --if-exists kasirgesit
+docker compose -f docker-compose.prod.yml exec -T db createdb -U kasirgesit kasirgesit
+docker compose -f docker-compose.prod.yml exec -T db pg_restore -U kasirgesit -d kasirgesit --no-owner < backups/FILE.dump
+docker compose -f docker-compose.prod.yml start app
+```
+
+Uji pemulihan secara berkala di server lain; backup yang tidak pernah dicoba pulihkan belum bisa dipercaya.
+
+## Pemantauan sederhana
+
+- `GET /api/health` memeriksa koneksi database: `200 {"status":"ok"}` atau `503`. Dipakai `healthcheck` Docker dan bisa dipantau layanan uptime luar.
+- Log: `docker compose -f docker-compose.prod.yml logs -f app`.
+
+## Catatan keamanan produksi
+
+- Hanya nginx yang menghadap internet. `app` terikat ke `127.0.0.1` dan `db` tidak dibuka. **Jangan** mengubah pemetaan port `app` menjadi `0.0.0.0` / `8080:8080`: `TRUSTED_PROXY=true` percaya `X-Forwarded-For`, sehingga `app` yang terbuka langsung memungkinkan IP login dipalsukan.
+- Sertifikat dan perpanjangannya (timer `certbot renew`) menjadi tanggung jawab Anda; periksa dengan `certbot renew --dry-run`. Sampai HTTPS aktif, login dan token berjalan di HTTP polos, jadi jangan pakai data nyata sebelum certbot selesai.
+- Ganti sandi admin awal setelah masuk pertama kali lewat `PUT /api/users/{id}` (halaman kelola pengguna belum ada).
+
+## Uji lokal
+
+```bash
+APP_PORT=8099 docker compose -p kg_test -f docker-compose.prod.yml up -d --build
+curl http://127.0.0.1:8099/api/health
+docker compose -p kg_test -f docker-compose.prod.yml down -v     # bersihkan, termasuk volume
+```
+
+Buka `http://localhost:8099` di Chrome: `localhost` adalah konteks aman, jadi service worker dan uji offline/PWA bisa dicoba tanpa HTTPS. Uji konfigurasi nginx: `nginx -t`. `-p kg_test` memisahkan proyek dari instalasi lain di mesin yang sama.

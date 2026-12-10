@@ -8,8 +8,7 @@ POS web offline-first. Toko pertama: Hasna Mart.
 docker compose up -d db            # Postgres di localhost:5433
 cd backend
 cp .env.example .env               # isi JWT_SECRET (openssl rand -hex 32) dan ADMIN_PASSWORD
-set -a; . ./.env; set +a
-go run ./cmd/server                # http://localhost:8080
+go run ./cmd/server                # http://localhost:8080 (membaca backend/.env otomatis)
 ```
 
 Saat pertama jalan, tabel dibuat otomatis (GORM AutoMigrate) dan admin pertama dibuat dari `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
@@ -25,6 +24,16 @@ npm run dev        # http://localhost:5173, /api diteruskan ke backend :8080
 Uji mode offline dan PWA memakai build: `npm run build && npm run preview` (http://localhost:4173), lalu DevTools > Network > Offline. Service worker hanya aktif pada build.
 
 Tampilan mengikuti design system Kasirgesit: token ada di `frontend/src/index.css`, komponen shadcn di `frontend/src/components/ui`, komponen POS di `frontend/src/components/pos`.
+
+## Produksi (Docker)
+
+```bash
+cp .env.example .env        # isi DOMAIN, POSTGRES_PASSWORD, JWT_SECRET, ADMIN_PASSWORD
+docker compose -f docker-compose.prod.yml up -d --build
+./scripts/backup.sh         # backup database (jadwalkan lewat cron)
+```
+
+Satu binary Go menyajikan API dan frontend di `127.0.0.1:8080`; pasang nginx di depannya dengan `deploy/nginx.conf` (HTTPS). Rilis, backup, dan pemulihan: [backend/doc/deployment.md](backend/doc/deployment.md).
 
 ## API (tahap 1)
 

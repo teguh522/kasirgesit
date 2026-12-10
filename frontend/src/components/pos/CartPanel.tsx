@@ -27,7 +27,7 @@ export function CartPanel({ lines, discount, heldCount, onQty, onDiscount, onCle
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-bold">Pesanan</h2>
-        <Button variant="ghost" size="sm" onClick={onClear} disabled={empty}>
+        <Button variant="ghost" onClick={onClear} disabled={empty}>
           <Trash2 className="size-4" strokeWidth={1.75} /> Kosongkan
         </Button>
       </div>
@@ -80,10 +80,10 @@ export function CartPanel({ lines, discount, heldCount, onQty, onDiscount, onCle
         <Button size="lg" className="w-full" onClick={onPay} disabled={empty}>
           Bayar (F9)
         </Button>
-        <Button variant="secondary" className="w-full" onClick={onHold} disabled={empty}>
+        <Button variant="secondary" size="lg" className="w-full" onClick={onHold} disabled={empty}>
           <Pause strokeWidth={1.75} /> Tahan pesanan (F4)
         </Button>
-        <Button variant="ghost" className="w-full" onClick={onOpenHeld} disabled={heldCount === 0}>
+        <Button variant="ghost" size="lg" className="w-full" onClick={onOpenHeld} disabled={heldCount === 0}>
           <Clock strokeWidth={1.75} /> Pesanan tertahan ({heldCount})
         </Button>
       </div>

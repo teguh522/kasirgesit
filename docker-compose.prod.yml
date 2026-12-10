@@ -1,0 +1,40 @@
+# Produksi Kasirgesit: app (binary Go + frontend) + PostgreSQL.
+# HTTPS: pasang nginx di server dengan deploy/nginx.conf (meneruskan ke 127.0.0.1:APP_PORT).
+# Pakai:  cp .env.example .env  (isi)  lalu  docker compose -f docker-compose.prod.yml up -d --build
+# Rincian: backend/doc/deployment.md
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kasirgesit
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Isi POSTGRES_PASSWORD di .env}
+      POSTGRES_DB: kasirgesit
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kasirgesit -d kasirgesit"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: "8080"
+      DB_DSN: host=db user=kasirgesit password=${POSTGRES_PASSWORD} dbname=kasirgesit port=5432 sslmode=disable TimeZone=Asia/Jakarta
+      JWT_SECRET: ${JWT_SECRET:?Isi JWT_SECRET di .env (openssl rand -hex 32)}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Isi ADMIN_PASSWORD di .env (minimal 8 karakter)}
+      STORE_NAME: ${STORE_NAME:-Hasna Mart}
+      CORS_ORIGINS: https://${DOMAIN:?Isi DOMAIN di .env}
+      TRUSTED_PROXY: "true" # percaya X-Forwarded-For dari nginx; JANGAN buka port app ke luar 127.0.0.1
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+
+volumes:
+  pgdata:

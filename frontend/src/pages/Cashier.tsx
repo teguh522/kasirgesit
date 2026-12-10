@@ -15,17 +15,23 @@ import { ProductCard } from "@/components/pos/ProductCard"
 import { Receipt } from "@/components/pos/Receipt"
 import { db, type HeldOrder, type PaymentMethod, type Product, type Sale } from "@/db/db"
 import { holdOrder, saveSale } from "@/db/sales"
+import { getOpenShift } from "@/db/shifts"
+import { CloseShiftDialog, OpenShiftCard, ShiftBar } from "@/components/pos/ShiftControls"
 import { useShortcuts } from "@/hooks/useShortcuts"
 import { addToCart, calcTotals, itemCount, setQty, type CartLine } from "@/lib/cart"
 import { useAuth } from "@/lib/auth"
 import { formatRupiah } from "@/lib/format"
 import { getPaper } from "@/lib/settings"
 import { cn } from "@/lib/utils"
-import { readStoreProfile } from "@/sync/SyncProvider"
+import { readStoreProfile, useSync } from "@/sync/SyncProvider"
 
 export function Cashier() {
   const { user } = useAuth()
+  const { syncNow } = useSync()
   const products = useLiveQuery(() => db.products.orderBy("name").toArray(), [])
+  // undefined = masih dimuat; null = tidak ada shift terbuka.
+  const shift = useLiveQuery(async () => (await getOpenShift()) ?? null, [])
+  const [closingShift, setClosingShift] = useState(false)
   const held = useLiveQuery(() => db.heldOrders.orderBy("held_at").toArray(), [], [] as HeldOrder[])
   const store = useLiveQuery(readStoreProfile, [], undefined)
 
@@ -122,6 +128,7 @@ export function Cashier() {
     if (!user) throw new Error("Sesi berakhir. Silakan masuk lagi.")
     const sale = await saveSale({ lines, discount, method, paid, cashier: { id: user.id, name: user.name } })
     resetCart()
+    void syncNow() // kirim di latar belakang; tidak menunggu dan tidak menghalangi struk
     return sale
   }
 
@@ -161,9 +168,16 @@ export function Cashier() {
     />
   )
 
+  if (shift === undefined) return <Skeleton className="mx-auto mt-6 h-64 max-w-md" />
+  if (shift === null) {
+    if (!user) return null
+    return <OpenShiftCard cashier={{ id: user.id, name: user.name }} onOpened={() => undefined} />
+  }
+
   return (
     <div className="mx-auto max-w-[1500px] lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-5 max-lg:pb-20">
       <section aria-label="Katalog produk" className="min-w-0">
+        <ShiftBar shift={shift} onClose={() => setClosingShift(true)} />
         <div className="relative mb-4">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
@@ -307,6 +321,18 @@ export function Cashier() {
         }}
         onCancel={() => setDeleteHeld(null)}
       />
+
+      {closingShift && (
+        <CloseShiftDialog
+          shift={shift}
+          onClose={() => setClosingShift(false)}
+          onClosed={() => {
+            setClosingShift(false)
+            resetCart()
+            void syncNow()
+          }}
+        />
+      )}
 
       {printing && <Receipt key={printing.key} sale={printing.sale} store={store} paper={getPaper()} />}
     </div>

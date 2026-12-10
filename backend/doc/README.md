@@ -14,6 +14,7 @@ Folder ini adalah **sumber kebenaran** untuk seluruh tim. Aturannya: **dokumenta
 | [offline-sync.md](offline-sync.md) | Data lokal di browser (Dexie), aturan sinkron, login offline | skema lokal atau sinkron berubah |
 | [frontend.md](frontend.md) | Layar, komponen, design system, responsif, pintasan | UI atau pola komponen berubah |
 | [security.md](security.md) | Auth, peran, batasan akses, keputusan keamanan | auth/peran/keamanan berubah |
+| [deployment.md](deployment.md) | Produksi: Docker Compose, HTTPS, satu binary, backup, rilis | cara rilis/produksi berubah |
 | [dev-workflow.md](dev-workflow.md) | Cara kerja tim, alur dokumentasi-dulu, cara menjalankan, pengujian | proses kerja berubah |
 | [roadmap.md](roadmap.md) | Tahap pengerjaan dan statusnya | status tahap berubah |
 | [changelog.md](changelog.md) | Riwayat perubahan per tanggal | **setiap** perubahan |
@@ -25,9 +26,10 @@ Folder ini adalah **sumber kebenaran** untuk seluruh tim. Aturannya: **dokumenta
 | 1 | Backend: auth, produk, pengguna, toko | Selesai |
 | 2 | Frontend: PWA, design system, login, produk, pull sinkron | Selesai |
 | 3 | Layar kasir, bayar, struk (transaksi lokal) | Selesai |
-| 4 | Outbox: kirim transaksi ke server, pengurangan stok | Direncanakan |
-| 5 | Shift kasir, laporan harian | Direncanakan |
-| 6 | Docker Compose produksi, satu binary | Direncanakan |
+| 4 | Outbox: kirim transaksi ke server, pengurangan stok | Selesai |
+| 5 | Shift kasir, laporan harian | Selesai |
+| 5b | Barang masuk, impor produk CSV | Selesai |
+| 6 | Docker Compose produksi, satu binary, HTTPS, backup | Selesai |
 
 ## Istilah
 

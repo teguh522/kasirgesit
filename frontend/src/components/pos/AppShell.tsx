@@ -1,9 +1,10 @@
 import { NavLink, Outlet } from "react-router-dom"
 import { useLiveQuery } from "dexie-react-hooks"
-import { BarChart3, Clock, LogOut, Moon, Package, RefreshCw, Settings, ShoppingCart, Sun } from "lucide-react"
+import { BarChart3, CircleAlert, Clock, LogOut, Moon, Package, RefreshCw, Settings, ShoppingCart, Sun } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { LogoMark } from "@/components/pos/Logo"
 import { ConnectionBadge } from "@/components/pos/StatusBadge"
 import { db } from "@/db/db"
 import { useAuth } from "@/lib/auth"
@@ -11,14 +12,15 @@ import { useTheme } from "@/hooks/useTheme"
 import { readStoreProfile, useSync } from "@/sync/SyncProvider"
 import { cn } from "@/lib/utils"
 
-const NAV = [
+type NavEntry = { to: string; label: string; icon: typeof Package; end?: boolean; adminOnly?: boolean }
+const NAV: NavEntry[] = [
   { to: "/", label: "Kasir", icon: ShoppingCart, end: true },
   { to: "/produk", label: "Produk", icon: Package },
-  { to: "/laporan", label: "Laporan", icon: BarChart3 },
+  { to: "/laporan", label: "Laporan", icon: BarChart3, adminOnly: true },
   { to: "/pengaturan", label: "Pengaturan", icon: Settings },
 ]
 
-function NavItem({ item, bottom }: { item: (typeof NAV)[number]; bottom?: boolean }) {
+function NavItem({ item, bottom }: { item: NavEntry; bottom?: boolean }) {
   return (
     <NavLink
       to={item.to}
@@ -41,8 +43,10 @@ export function AppShell() {
   const { user, logout, needsOnlineLogin } = useAuth()
   const { online, syncing, lastError, syncNow } = useSync()
   const [theme, setTheme] = useTheme()
+  const nav = NAV.filter((i) => !i.adminOnly || user?.role === "admin")
   const store = useLiveQuery(readStoreProfile, [], undefined)
   const pendingSales = useLiveQuery(() => db.sales.where("sync_status").equals("pending").count(), [], 0)
+  const failedSales = useLiveQuery(async () => (await db.sales.where("sync_status").equals("failed").count()) + (await db.shifts.where("sync_status").equals("failed").count()), [], 0)
 
   return (
     <div className="min-h-dvh bg-background lg:pl-[88px]">
@@ -50,10 +54,10 @@ export function AppShell() {
         aria-label="Menu utama"
         className="fixed inset-y-0 left-0 z-30 hidden w-[88px] flex-col gap-2 border-r bg-card p-2 lg:flex"
       >
-        <div className="grid h-14 place-items-center text-base font-extrabold text-primary-text" aria-hidden>
-          KG
+        <div className="grid h-14 place-items-center">
+          <LogoMark className="size-10" />
         </div>
-        {NAV.map((i) => (
+        {nav.map((i) => (
           <NavItem key={i.to} item={i} />
         ))}
       </nav>
@@ -69,6 +73,11 @@ export function AppShell() {
         {pendingSales > 0 && (
           <Badge variant="info">
             <Clock /> {pendingSales} belum terkirim
+          </Badge>
+        )}
+        {failedSales > 0 && (
+          <Badge variant="danger">
+            <CircleAlert /> {failedSales} gagal dikirim
           </Badge>
         )}
         <Button
@@ -114,7 +123,7 @@ export function AppShell() {
         aria-label="Menu utama"
         className="fixed inset-x-0 bottom-0 z-30 flex gap-1 border-t bg-card p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
       >
-        {NAV.map((i) => (
+        {nav.map((i) => (
           <NavItem key={i.to} item={i} bottom />
         ))}
       </nav>

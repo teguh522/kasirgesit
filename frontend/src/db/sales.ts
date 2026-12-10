@@ -1,17 +1,14 @@
 import { db, type HeldOrder, type PaymentMethod, type Sale } from "@/db/db"
 import { buildSale, dateKey, receiptNo, type CartLine } from "@/lib/cart"
 import { pendingMap, type PendingMap } from "@/db/stock"
+import { ensureDeviceCode } from "@/db/device"
+import { getOpenShift } from "@/db/shifts"
 
-const DEVICE_KEY = "device.code"
-const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-
-function randomCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(4))
-  return Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join("")
-}
+/** Status yang stoknya masih harus dikurangkan secara lokal. */
+export const UNSYNCED = ["pending", "failed"]
 
 export async function loadPendingMap(): Promise<PendingMap> {
-  return pendingMap(await db.sales.where("sync_status").equals("pending").toArray())
+  return pendingMap(await db.sales.where("sync_status").anyOf(UNSYNCED).toArray())
 }
 
 interface SaveSaleInput {
@@ -27,14 +24,12 @@ interface SaveSaleInput {
  * Gagal di tengah = tidak ada yang tersimpan.
  */
 export function saveSale(input: SaveSaleInput): Promise<Sale> {
-  return db.transaction("rw", db.sales, db.products, db.meta, async () => {
+  return db.transaction("rw", db.sales, db.products, db.meta, db.shifts, async () => {
     const now = new Date()
+    const shift = await getOpenShift()
+    if (!shift) throw new Error("Buka shift dulu sebelum berjualan.")
 
-    let code = (await db.meta.get(DEVICE_KEY))?.value
-    if (!code) {
-      code = randomCode()
-      await db.meta.put({ key: DEVICE_KEY, value: code })
-    }
+    const code = await ensureDeviceCode()
 
     const counterKey = `receipt.counter.${dateKey(now)}`
     const seq = Number((await db.meta.get(counterKey))?.value ?? 0) + 1
@@ -45,6 +40,7 @@ export function saveSale(input: SaveSaleInput): Promise<Sale> {
       id: crypto.randomUUID(),
       receiptNo: receiptNo(code, now, seq),
       deviceCode: code,
+      shiftId: shift.id,
       now,
     })
     await db.sales.add(sale)

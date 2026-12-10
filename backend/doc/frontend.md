@@ -31,12 +31,21 @@ Font: Plus Jakarta Sans (paket `@fontsource-variable`, ikut di-cache offline). I
 
 | Komponen | Penyesuaian |
 | --- | --- |
-| `Button` | Varian: `default` (aksi utama, satu per area), `secondary` (bergaris), `outline` (= secondary), `ghost`, `destructive` (**bergaris merah**, wajib ikon + kata kerja + dialog konfirmasi), `link`. Ukuran: `default` 40px, `lg` 48px, `sm`, `icon`, `icon-sm`, `icon-lg`. |
+| `Button` | Varian: `default` (aksi utama, satu per area), `secondary` (bergaris), `outline` (= secondary), `ghost`, `destructive` (**bergaris merah**, wajib ikon + kata kerja + dialog konfirmasi), `link`. Ukuran: `default` 40px, `lg` 48px, `sm` (**juga 40px**, hanya teks 14px), `icon` 40px, `icon-sm` 36px (khusus tombol tutup bawaan dialog), `icon-lg` 48px. **Hanya dua tinggi**: 40px dan 48px (lihat aturan di bawah). |
 | `Badge` | Radius 6px. Varian status: `success`, `warning`, `danger`, `info`. Selalu berisi kata. |
 | `Input`, `Select` | Tinggi 40px, radius 10px, latar `card`, batas `input`. |
 | `Dialog`, `AlertDialog` | Judul 18px bold. |
 | `Label` | 13px semibold. |
 | `Sonner` | Tema mengikuti `useTheme` (bukan `next-themes`). |
+
+### Aturan tinggi tombol
+
+1. **Hanya dua tinggi: 40px (`size-control`) dan 48px (`size-touch`).** Jangan membuat tinggi lain.
+2. **Tombol yang berdampingan atau bertumpuk dalam satu baris/grup harus sama tinggi.** Satu tombol utama yang lebih tinggi di samping tombol lain **tidak** diperbolehkan.
+3. **Layar kasir memakai 48px (`size="lg"`) untuk semua tombol aksi:** panel keranjang (Bayar, Tahan pesanan, Pesanan tertahan), footer dialog Bayar, dan footer dialog hasil pembayaran. Alasannya target sentuh.
+4. **Halaman admin dan dialog admin memakai 40px (`default`)**: Produk, Pengaturan, form produk, konfirmasi hapus.
+5. Tombol kecil bergaya teks di dalam kartu atau judul (mis. "Kosongkan") memakai `default`/`sm`, yang sekarang sama-sama 40px.
+6. Kolom isian ikut aturan yang sama dengan tombol di sebelahnya: 40px di admin, 48px di kasir (`h-touch`).
 
 Setelah `npx shadcn@latest add <komponen>`: perbaiki impor `cn` (lihat [CLAUDE.md](../../CLAUDE.md#jebakan-yang-pernah-terjadi)) dan cek varian/ukuran yang dipakai komponen baru ada di `button.tsx`.
 
@@ -49,7 +58,7 @@ Setelah `npx shadcn@latest add <komponen>`: perbaiki impor `cn` (lihat [CLAUDE.m
 | ≥ 1024px (`lg`) | Samping kiri tetap, 88px (ikon + label) | Header atas + konten |
 | < 1024px | Bar bawah tetap (target sentuh 48px, memperhitungkan safe-area) | Konten dengan padding bawah |
 
-Header: nama toko (dari `GET /api/store`, di-cache), peran + nama pengguna, badge **Online/Offline**, badge "N belum terkirim" (tahap 3, bila > 0), tombol sinkron, tema, keluar (hanya ikon di HP). Navigasi: Kasir, Produk, Laporan, Pengaturan. Banner: peringatan "masuk tanpa internet" dan galat sinkron.
+Header: nama toko (dari `GET /api/store`, di-cache), peran + nama pengguna, badge **Online/Offline**, badge "N belum terkirim" (tahap 3, bila > 0) dan badge "N gagal dikirim" (tahap 4, `danger`, dengan ikon, bila > 0), tombol sinkron, tema, keluar (hanya ikon di HP). Navigasi: Kasir, Produk, Laporan, Pengaturan. Banner: peringatan "masuk tanpa internet" dan galat sinkron.
 
 Aturan responsif:
 - Tabel di ≥768px, **daftar kartu** di HP. Tidak boleh ada scroll horizontal di 390px.
@@ -63,8 +72,8 @@ Aturan responsif:
 | (tanpa login) | [pages/Login.tsx](../../frontend/src/pages/Login.tsx) | publik | Ada |
 | `/` Kasir | [pages/Cashier.tsx](../../frontend/src/pages/Cashier.tsx) | semua | Tahap 3 |
 | `/pengaturan` | [pages/Settings.tsx](../../frontend/src/pages/Settings.tsx) | semua; profil toko hanya admin dan online | Tahap 3 |
-| `/produk` | [pages/Products.tsx](../../frontend/src/pages/Products.tsx) | semua; tambah/ubah/hapus hanya admin dan online | Ada |
-| `/laporan` | `ComingSoon` | semua | Placeholder, tahap 5 |
+| `/produk` | [pages/Products.tsx](../../frontend/src/pages/Products.tsx) | semua; tambah/ubah/hapus, barang masuk, dan impor CSV hanya admin dan online | Ada (barang masuk + impor: tahap 5b) |
+| `/laporan` | [pages/Reports.tsx](../../frontend/src/pages/Reports.tsx) | admin (menu disembunyikan untuk kasir; rute mengarahkan ke `/`) | Tahap 5 |
 
 Gerbang rute ada di [App.tsx](../../frontend/src/App.tsx): tanpa `user` → `Login`; selainnya `SyncProvider` + `AppShell`.
 
@@ -128,7 +137,29 @@ Mengikuti preview `CashierScreen` di design system.
 
 **Logika murni** (diuji unit, `npm test`): hitung subtotal/diskon/total/kembalian, saran uang, nomor struk, pembentukan transaksi di [lib/cart.ts](../../frontend/src/lib/cart.ts) dan stok pending di [db/stock.ts](../../frontend/src/db/stock.ts). Tes: [lib/cart.test.ts](../../frontend/src/lib/cart.test.ts).
 
+## Shift di layar Kasir (tahap 5)
+
+- **Tanpa shift terbuka**: layar Kasir menampilkan kartu "Buka shift" (isian **Modal awal**, tombol `Buka shift` 48px) sebagai pengganti katalog dan keranjang. Tidak ada cara menjual tanpa shift.
+- **Dengan shift terbuka**: di atas katalog ada baris ringkas "Shift dibuka 08:00 oleh Sari" dan tombol `Tutup shift` (`secondary`, ikon).
+- **Dialog Tutup shift**: ringkasan (jumlah transaksi, total per metode bayar, modal awal, **kas seharusnya**), isian **Uang fisik di laci**, selisih ditampilkan dengan kata + ikon ("Pas", "Lebih Rp 5.000", "Kurang Rp 5.000"; bukan hanya warna), isian **Catatan** (opsional), tombol `Tutup shift` dan `Batal` (tinggi sama). Penutupan membutuhkan konfirmasi lewat tombol itu sendiri; setelah tertutup, kartu "Buka shift" tampil lagi.
+- Pesan: "Buka shift dulu sebelum berjualan.", "Shift ditutup. Selisih kas: Pas."
+
+## Halaman Laporan (tahap 5)
+
+Hanya admin dan **hanya online** (data dari `GET /api/reports/daily`). Offline: kartu "Laporan butuh internet. Sambungkan lalu muat ulang." Isi: pemilih tanggal (bawaan hari ini) + `Muat`, kartu ringkas (Omzet, Transaksi, Laba kotor, Diskon), tabel Per metode bayar, Per kasir, Produk terlaris, dan Shift (selisih kas dengan kata + ikon). Angka uang rata kanan memakai `num`. Bila ada transaksi lokal belum terkirim, tampil catatan "N transaksi di perangkat ini belum terkirim dan belum masuk laporan." Di HP tabel dapat digeser horizontal.
+
+## Barang masuk dan impor di halaman Produk (tahap 5b)
+
+Hanya admin dan online; tombol dinonaktifkan saat offline (banner offline sudah ada).
+- **Barang masuk**: ikon `PackagePlus` pada tiap baris/kartu produk (nama aksesibel "Barang masuk <nama>") membuka dialog: nama produk + stok sekarang, isian **Jumlah masuk** (wajib, bilangan bulat ≥ 1), **Harga beli baru** (opsional, terisi harga beli saat ini), **Catatan** (opsional). Tombol `Simpan barang masuk` (primer) dan `Batal`, tinggi sama (40px). Sukses: toast "Stok Kopi Susu bertambah 24 (jadi 30)."
+- **Impor CSV**: tombol `Impor CSV` (`secondary`, ikon `Upload`) di sebelah `Tambah produk` membuka dialog 3 langkah dalam satu dialog: (1) pilih file `.csv` + tautan **Unduh contoh CSV**; (2) pratinjau: "N produk baru, M diperbarui", daftar galat per baris (nomor baris + pesan; maksimal 20 ditampilkan, sisanya "dan N lainnya"), tombol `Impor N produk` nonaktif bila ada galat; (3) hasil: "N produk ditambahkan, M diperbarui."
+- **Format CSV** (diparse di klien, `lib/csv.ts`): baris pertama = judul kolom (tak peka huruf besar/kecil). Kolom: `barcode`*, `nama`*, `harga_jual`*, `kategori`, `satuan`, `harga_beli`, `stok`, `stok_minimum` (alias bahasa Inggris `name`, `sell_price`, `category`, `unit`, `cost_price`, `stock`, `min_stock` diterima). Pemisah `,` atau `;` (terdeteksi dari baris judul; Excel Indonesia memakai `;`), kutip ganda untuk teks berisi pemisah, BOM UTF-8 diabaikan. Angka berupa rupiah bulat: `18000`, `18.000`, atau `Rp 18.000` diterima; **desimal (`18000,50`, `18.5`) ditolak** dengan pesan, bukan dibulatkan diam-diam. Kolom opsional kosong = 0 (`satuan` kosong = `pcs`).
+- Pratinjau "baru atau diperbarui" memakai produk lokal (IndexedDB) menurut barcode; angka final ditentukan server.
+- Batas 1000 baris per berkas; lebih dari itu ditolak dengan saran membagi file.
+
 ## Halaman Pengaturan (tahap 3)
+
+Kartu **Sinkronisasi** (tahap 4): jumlah transaksi belum terkirim dan gagal, tombol "Kirim sekarang", dan daftar transaksi gagal (nomor struk, alasan, tombol "Coba kirim lagi"). Aturan: [offline-sync.md](offline-sync.md#penanganan-failed).
 
 - **Profil toko** (admin, online): nama, alamat, catatan kaki struk → `PUT /api/store`; hasil ditulis ke `meta.store.profile`. Non-admin atau offline: hanya baca, dengan penjelasan.
 - **Struk** (per perangkat): lebar kertas 58mm/80mm (`kg.paper`).
@@ -137,4 +168,13 @@ Mengikuti preview `CashierScreen` di design system.
 
 ## PWA
 
-Manifest dan service worker dikonfigurasi di [vite.config.ts](../../frontend/vite.config.ts): `display: standalone`, `theme_color #b4141e`, ikon `public/icon-192.png` dan `icon-512.png` (dibuat dari bentuk yang sama dengan `favicon.svg`; ganti bila ada logo resmi). Detail offline: [offline-sync.md](offline-sync.md).
+Manifest dan service worker dikonfigurasi di [vite.config.ts](../../frontend/vite.config.ts): `display: standalone`, `theme_color #b4141e`, ikon dari logo resmi (lihat bagian Logo di bawah): `icon-192.png`, `icon-512.png` (`any`) dan `icon-maskable-192.png`, `icon-maskable-512.png` (`maskable`). Detail offline: [offline-sync.md](offline-sync.md).
+
+## Logo dan ikon (konsep "Struk Kilat")
+
+Sumber aset: folder `Logo-KasirGesit/` (vektor, png, pwa; panduan di `BACA-SAYA.txt`) yang disimpan di mesin pengembang di akar proyek tetapi **tidak ikut git** (ada di `.gitignore`). Salinan yang dipakai aplikasi sudah ada di repositori (dua folder di bawah), jadi build tidak membutuhkannya. **Jangan menggambar ulang logo**; salin dari sumber resmi.
+- Warna logo: merah `#B4141E`, teks `#241A1B`; varian latar gelap: merah `#C61F2A`, teks `#F5EDED`, aksen `#FF8A8F`. Huruf: Plus Jakarta Sans ExtraBold.
+- `frontend/public/` (root web): `favicon.ico`, `favicon.svg`, `favicon-16/32/48.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-192.png`, `icon-maskable-512.png`. Disalin dari `Logo-KasirGesit/pwa/`; `manifest.webmanifest` bawaan folder itu **tidak** dipakai karena manifes dibuat `vite-plugin-pwa` (isinya sama: nama, warna, ikon). `<head>` di `index.html` mengikuti `pwa/head.html`.
+- `frontend/src/assets/logo/`: `ikon-warna.svg`, `logo-horizontal-warna.svg` (latar terang), `logo-horizontal-latar-gelap.svg` (latar gelap), dipakai lewat komponen `components/pos/Logo.tsx` (`LogoMark`, `LogoWordmark`; tema dipilih otomatis lewat kelas `dark:`).
+- Pemakaian: navigasi samping desktop (menggantikan teks "KG") memakai `LogoMark` 40px; halaman Login memakai `LogoWordmark` (tinggi 40px) di atas sapaan. Teks alternatif "Kasirgesit" pada logo yang berdiri sendiri; dekoratif (`alt=""`) bila sudah ada teks di sebelahnya.
+- Mengganti logo: ambil berkas baru dari sumber resmi, salin ke dua folder di atas (bukan ke `Logo-KasirGesit/`), dan perbarui dokumen ini.

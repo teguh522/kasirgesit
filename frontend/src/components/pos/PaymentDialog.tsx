@@ -82,7 +82,7 @@ export function PaymentDialog({ total, onClose, onPay, onPrint, onFinish }: Prop
             )}
           </dl>
           <DialogFooter>
-            <Button variant="secondary" onClick={() => onPrint(sale)}>
+            <Button variant="secondary" size="lg" onClick={() => onPrint(sale)}>
               <Printer strokeWidth={1.75} /> Cetak struk
             </Button>
             <Button size="lg" onClick={onFinish}>
@@ -136,7 +136,7 @@ export function PaymentDialog({ total, onClose, onPay, onPrint, onFinish }: Prop
             </div>
             <div className="flex flex-wrap gap-2">
               {cashSuggestions(total).map((n) => (
-                <Button key={n} variant="secondary" size="sm" onClick={() => setPaid(n)}>
+                <Button key={n} variant="secondary" onClick={() => setPaid(n)}>
                   {n === total ? "Uang pas" : formatRupiah(n)}
                 </Button>
               ))}
@@ -167,7 +167,7 @@ export function PaymentDialog({ total, onClose, onPay, onPrint, onFinish }: Prop
         )}
 
         <DialogFooter>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button variant="secondary" size="lg" onClick={onClose} disabled={busy}>
             Batal
           </Button>
           <Button size="lg" onClick={() => void confirm()} disabled={busy || short}>

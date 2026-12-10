@@ -44,7 +44,7 @@ export interface SaleItem {
   line_total: number
 }
 
-/** Transaksi lokal (outbox). Bentuk sama dengan yang nanti dikirim ke server (tahap 4). */
+/** Transaksi lokal (outbox). Dikirim ke server lewat sync/sales.ts. */
 export interface Sale {
   id: string
   receipt_no: string
@@ -60,7 +60,29 @@ export interface Sale {
   change: number
   items: SaleItem[]
   payments: { method: PaymentMethod; amount: number }[]
-  sync_status: "pending"
+  /** pending = menunggu kirim; failed = ditolak server (lihat sync_error); synced = sudah di server. */
+  sync_status: SyncStatus
+  sync_error?: string
+  synced_at?: string
+}
+
+export type SyncStatus = "pending" | "failed" | "synced"
+
+/** Shift kasir di perangkat ini. closed_at null = masih terbuka. Dikirim lewat sync/shifts.ts. */
+export interface Shift {
+  id: string
+  cashier_id: string
+  cashier_name: string
+  device_code: string
+  opened_at: string
+  closed_at: string | null
+  opening_cash: number
+  /** Kas seharusnya saat tutup = modal + pembayaran tunai pada shift. */
+  expected_cash?: number
+  counted_cash?: number
+  note?: string
+  sync_status: SyncStatus
+  sync_error?: string
 }
 
 export interface HeldItem {
@@ -90,6 +112,7 @@ class KasirDB extends Dexie {
   meta!: EntityTable<MetaRow, "key">
   sales!: EntityTable<Sale, "id">
   heldOrders!: EntityTable<HeldOrder, "id">
+  shifts!: EntityTable<Shift, "id">
 
   constructor() {
     super("kasirgesit")
@@ -105,6 +128,15 @@ class KasirDB extends Dexie {
       meta: "key",
       sales: "id, receipt_no, sold_at, sync_status",
       heldOrders: "id, held_at",
+    })
+    // v3 (tahap 5): shift kasir.
+    this.version(3).stores({
+      products: "id, barcode, name, category, updated_at",
+      credentials: "username",
+      meta: "key",
+      sales: "id, receipt_no, sold_at, sync_status",
+      heldOrders: "id, held_at",
+      shifts: "id, opened_at, sync_status",
     })
   }
 }

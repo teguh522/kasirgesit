@@ -52,34 +52,57 @@ Aturan: harus ada minimal satu admin aktif per toko.
 | created_at, updated_at | timestamptz | `updated_at` di-index (pull sinkron) |
 | deleted_at | timestamptz, index | soft delete |
 
-## Tabel direncanakan (tahap 3 sampai 5)
+## Tabel penjualan (tahap 4: Ada)
 
-Rancangan; **ubah dokumen ini dulu** bila ada perubahan sebelum kode ditulis. Semua punya `store_id`.
+Dibuat oleh `AutoMigrate`. Kode: `backend/internal/models/sale.go`. Semua punya `store_id`. Data penjualan **tidak pernah dihapus** (tidak ada soft delete); koreksi dilakukan dengan transaksi baru (void/retur: setelah MVP).
 
-### sales (tahap 4)
-Bentuk yang sama sudah dipakai untuk transaksi **lokal** di IndexedDB sejak tahap 3 (lihat [offline-sync.md](offline-sync.md#transaksi-lokal-tahap-3)); server hanya menerima dan menyimpannya. `device_id` di server = kode perangkat (`device.code`) dari klien.
+Bentuk yang sama dipakai untuk transaksi **lokal** di IndexedDB (lihat [offline-sync.md](offline-sync.md#transaksi-lokal-tahap-3)); server hanya menerima dan menyimpannya. `device_id` di server = kode perangkat (`device.code`) dari klien.
 
-| Kolom | Catatan |
-| --- | --- |
-| id uuid PK | dibuat di **client** (idempotensi) |
-| receipt_no text | `KODEPERANGKAT-YYYYMMDD-0001`, unik per toko |
-| device_id text | perangkat pembuat |
-| cashier_id uuid | user kasir |
-| shift_id uuid, null | |
-| subtotal, discount, total bigint | `total = subtotal - discount` |
-| paid, change bigint | tunai: `change = paid - total` |
-| status text | `completed` (void/retur: tahap lanjut) |
-| sold_at timestamptz | waktu di perangkat; `created_at` = waktu diterima server |
+### sales
+| Kolom | Tipe | Catatan |
+| --- | --- | --- |
+| id | uuid PK | dibuat di **client** (kunci idempotensi) |
+| store_id | uint, index | |
+| receipt_no | text | **unik per toko** (unique index `store_id, receipt_no`) |
+| device_id | text | kode perangkat pembuat |
+| cashier_id | uuid, index | pengguna kasir yang berjualan |
+| synced_by | uuid | pengguna yang mengirim (audit) |
+| shift_id | uuid, null | shift pembuat transaksi (tahap 5); null untuk transaksi lama sebelum tahap 5. Bila terisi, harus ada di `shifts` toko yang sama |
+| subtotal, discount, total | bigint | `total = subtotal - discount` |
+| paid, change | bigint | `change = paid - total` |
+| status | text, default `completed` | void/retur: setelah MVP |
+| sold_at | timestamptz, index | waktu di **perangkat**; dasar laporan harian |
+| created_at | timestamptz | waktu diterima server |
+
+`sold_at` berasal dari jam perangkat dan **tidak divalidasi** (jam salah menggeser laporan; `created_at` tetap ada sebagai pembanding).
 
 ### sale_items
-`id`, `sale_id`, `product_id`, `name` (salinan nama saat jual), `barcode`, `qty int`, `unit_price bigint`, `cost_price bigint` (salinan HPP untuk laba), `discount bigint`, `line_total bigint`.
-Nama/harga disalin supaya riwayat tidak berubah saat produk diedit.
+`id uuid PK`, `sale_id uuid` (FK ke `sales`, hapus berantai), `store_id`, `product_id uuid` (index; tanpa FK karena produk hanya di-soft-delete), `barcode`, `name` (salinan nama saat jual), `qty int`, `unit_price`, `cost_price` (salinan HPP untuk laba), `discount`, `line_total` (bigint).
 
 ### payments
-`id`, `sale_id`, `method` (`cash` \| `qris` \| `transfer`), `amount bigint`.
+`id uuid PK`, `sale_id uuid` (FK, hapus berantai), `store_id`, `method` (`cash` | `qris` | `transfer`), `amount bigint` (bagian dari total yang dialokasikan ke metode ini; bukan uang diterima).
 
 ### stock_movements
-`id`, `product_id`, `qty_change int` (negatif = keluar), `reason` (`sale` \| `restock` \| `adjustment`), `ref_id` (id sale), `created_at`. Dipakai sebagai kartu stok; `products.stock` adalah hasil jumlahnya.
+`id uuid PK`, `store_id`, `product_id uuid` (index), `qty_change int` (negatif = keluar), `reason` (`sale` | `restock` | `adjustment`), `ref_id uuid` (index; id penjualan bila `reason = sale`, kosong untuk `restock`), `note` (teks ≤ 200, bawaan kosong; diisi pada `restock`), `created_at`. Kartu stok; **`products.stock` tetap angka utama** (diperbarui bersamaan dengan baris ini dalam satu transaksi database).
 
-### shifts (tahap 5)
-`id`, `cashier_id`, `opened_at`, `closed_at null`, `opening_cash bigint`, `closing_cash bigint null`, `expected_cash bigint null`, `note`.
+## Tabel shift (tahap 5: Ada)
+
+### shifts
+Dibuat di **perangkat** (offline) lalu dikirim; satu baris per shift. Model: `backend/internal/models/shift.go`.
+
+| Kolom | Tipe | Catatan |
+| --- | --- | --- |
+| id | uuid PK | dibuat di client (idempotensi) |
+| store_id | uint, index | |
+| device_id | text | kode perangkat |
+| cashier_id | uuid, index | pengguna yang **membuka** shift |
+| opened_at | timestamptz, index | waktu perangkat |
+| closed_at | timestamptz, null | null = shift masih terbuka |
+| opening_cash | bigint | modal awal (rupiah) |
+| expected_cash | bigint, null | kas seharusnya saat tutup = modal + total pembayaran `cash` pada shift (dihitung klien) |
+| counted_cash | bigint, null | uang fisik yang dihitung saat tutup |
+| note | text ≤ 200 | catatan penutupan (mis. alasan selisih) |
+| synced_by | uuid | pengirim terakhir |
+| created_at, updated_at | timestamptz | |
+
+Selisih kas = `counted_cash − expected_cash` (dihitung saat ditampilkan, tidak disimpan). `closed_at`, `expected_cash`, `counted_cash` terisi bersamaan atau kosong bersamaan. Shift yang sudah tertutup **tidak bisa diubah lagi**. Satu toko boleh punya banyak shift terbuka (satu per perangkat); tidak ada batas di server.

@@ -4,10 +4,10 @@ import { Toaster } from "@/components/ui/sonner"
 import { AppShell } from "@/components/pos/AppShell"
 import { AuthProvider, useAuth } from "@/lib/auth"
 import { SyncProvider } from "@/sync/SyncProvider"
-import { ComingSoon } from "@/pages/ComingSoon"
 import { Cashier } from "@/pages/Cashier"
 import { Login } from "@/pages/Login"
 import { Products } from "@/pages/Products"
+import { Reports } from "@/pages/Reports"
 import { Settings } from "@/pages/Settings"
 
 function Gate() {
@@ -19,7 +19,7 @@ function Gate() {
         <Route element={<AppShell />}>
           <Route index element={<Cashier />} />
           <Route path="produk" element={<Products />} />
-          <Route path="laporan" element={<ComingSoon title="Laporan" note="Laporan harian dikerjakan di tahap berikutnya." />} />
+          <Route path="laporan" element={user.role === "admin" ? <Reports /> : <Navigate to="/" replace />} />
           <Route path="pengaturan" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

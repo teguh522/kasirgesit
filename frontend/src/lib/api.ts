@@ -2,9 +2,12 @@ const TOKEN_KEY = "kg.token"
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  /** Rincian per baris (mis. galat impor CSV), bila server mengirimnya. */
+  rows?: unknown[]
+  constructor(status: number, message: string, rows?: unknown[]) {
     super(message)
     this.status = status
+    this.rows = rows
   }
 }
 
@@ -48,7 +51,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   if (!res.ok) {
     // Token ditolak server (bukan salah login): minta masuk lagi.
     if (res.status === 401 && token && !path.startsWith("/auth/")) onUnauthorized?.()
-    throw new ApiError(res.status, data?.error ?? "Terjadi gangguan. Coba lagi sebentar.")
+    throw new ApiError(res.status, data?.error ?? "Terjadi gangguan. Coba lagi sebentar.", Array.isArray(data?.rows) ? data.rows : undefined)
   }
   return data as T
 }

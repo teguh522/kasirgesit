@@ -36,14 +36,19 @@ Prinsip: **layar kasir tidak pernah menunggu server.** Ia membaca/menulis Indexe
 pos/
 ├─ CLAUDE.md                  aturan kerja untuk Claude dan tim
 ├─ docker-compose.yml         Postgres dev (127.0.0.1:5433)
+├─ docker-compose.prod.yml    produksi: app + db (lihat deployment.md)
+├─ Dockerfile                 build bertahap: frontend → binary Go (frontend tertanam)
+├─ deploy/nginx.conf          konfigurasi nginx HTTP (proxy ke app); HTTPS oleh certbot
+├─ scripts/backup.sh          backup pg_dump dengan retensi
 ├─ backend/
 │  ├─ cmd/server/main.go      wiring: config → DB → handler → routing → server
 │  ├─ internal/
-│  │  ├─ config/              env (PORT, DB_DSN, JWT_SECRET, ...)
+│  │  ├─ config/              env + pemuat .env (PORT, DB_DSN, JWT_SECRET, ...)
 │  │  ├─ database/            koneksi GORM, AutoMigrate, seed toko+admin
 │  │  ├─ models/              struct GORM (Store, User, Product)
 │  │  ├─ middleware/          Auth, RequireRole, CORS, Logging, Recover, Chain
 │  │  ├─ handlers/            auth, product, user, store
+│  │  ├─ web/                 frontend tertanam (go:embed dist) + penyaji SPA/cache/header keamanan
 │  │  └─ httpx/               JSON(), Error(), Decode()
 │  └─ doc/                    dokumen ini
 └─ frontend/
@@ -67,8 +72,12 @@ pos/
 
 **Ubah produk (admin):** langsung ke server (wajib online), lalu hasilnya ditulis ke Dexie. Produk dihapus = soft delete di server, dihapus dari Dexie.
 
+## Produksi
+
+Satu proses Go menyajikan API dan file frontend (tertanam) dari origin yang sama, di belakang nginx (HTTPS). Rincian, rilis, dan backup: [deployment.md](deployment.md).
+
 ## Batasan MVP (disengaja)
 
 - Satu toko (`store_id = 1`), tetapi semua tabel dan query sudah memakai `store_id`.
-- Perubahan produk dan profil toko hanya online. Penjualan offline sudah ditulis lokal (tahap 3); pengiriman transaksi ke server: tahap 4.
+- Perubahan produk dan profil toko hanya online. Penjualan offline sudah ditulis lokal (tahap 3); transaksi dikirim ke server lewat outbox (tahap 4, selesai).
 - Satu proses server, rate limit login disimpan di memori proses.

@@ -5,6 +5,8 @@ import { useAuth } from "@/lib/auth"
 import { useOnline } from "@/hooks/useOnline"
 import { db } from "@/db/db"
 import { pullProducts } from "@/sync/products"
+import { pushSales } from "@/sync/sales"
+import { pushShifts } from "@/sync/shifts"
 
 export interface StoreProfile {
   id: number
@@ -38,6 +40,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     running.current = true
     setSyncing(true)
     try {
+      // Urutan wajib: kirim shift -> kirim transaksi -> tandai terkirim -> tarik produk (stok server sudah memuat penjualan itu).
+      await pushShifts() // shift lebih dulu: server menolak transaksi dengan shift yang belum dikenal
+      await pushSales()
       const store = await api<StoreProfile>("/store")
       await db.meta.put({ key: STORE_KEY, value: JSON.stringify(store) })
       await pullProducts()

@@ -1,6 +1,6 @@
 import type { Sale } from "@/db/db"
 
-/** product_id -> jumlah yang sudah terjual tetapi belum dikirim ke server. */
+/** product_id -> jumlah yang sudah terjual tetapi belum diterima server (pending dan failed). */
 export type PendingMap = Map<string, number>
 
 export function pendingMap(sales: Pick<Sale, "items">[]): PendingMap {
@@ -10,7 +10,7 @@ export function pendingMap(sales: Pick<Sale, "items">[]): PendingMap {
 }
 
 /**
- * Stok tampil = stok server - jumlah pada transaksi pending.
+ * Stok tampil = stok server - jumlah pada transaksi yang belum diterima server.
  * Wajib dipakai setiap kali menulis produk dari server ke IndexedDB.
  */
 export function applyPendingStock<T extends { id: string; stock: number }>(products: T[], pending: PendingMap): T[] {

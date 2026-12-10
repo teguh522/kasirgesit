@@ -28,21 +28,29 @@ Rancangan: [frontend.md](frontend.md), [offline-sync.md](offline-sync.md). Diuji
 - Aturan stok lokal: stok server dikurangi transaksi pending (`applyPendingStock`).
 - Tes unit untuk logika uang (keranjang, kembalian, nomor struk, stok pending).
 
-## Tahap 4 — Sinkron transaksi (Direncanakan)
+## Tahap 4 — Sinkron transaksi (Selesai)
 - Tabel `sales`, `sale_items`, `payments`, `stock_movements`.
 - `POST /api/sync/transactions` idempoten (UUID client), pengurangan stok dalam satu DB transaction.
 - Worker outbox di klien, percobaan ulang, indikator jumlah belum terkirim.
-- Tes otomatis `go test` untuk idempotensi dan stok.
+- Tes otomatis `go test` (butuh `TEST_DB_DSN`) untuk idempotensi, validasi, dan stok.
+- Status `failed` dan kartu Sinkronisasi di Pengaturan; badge "N gagal dikirim".
 
-## Tahap 5 — Shift dan laporan (Direncanakan)
-- Buka/tutup shift (modal awal, rekap sistem vs uang fisik, selisih).
-- Barang masuk sederhana (menambah stok).
-- Laporan harian: omzet, jumlah transaksi, produk terlaris, laba kotor, rekap per kasir.
-- Impor produk dari Excel/CSV.
+## Tahap 5 — Shift dan laporan harian (Selesai)
+- Buka/tutup shift di perangkat (modal awal, rekap sistem vs uang fisik, selisih), bekerja offline, dikirim lewat `POST /api/sync/shifts`.
+- Penjualan wajib berada dalam shift terbuka; `sales.shift_id` terisi.
+- Laporan harian (admin, online): omzet, jumlah transaksi, laba kotor, diskon, per metode bayar, per kasir, produk terlaris, daftar shift beserta selisih kas.
 
-## Tahap 6 — Rilis (Direncanakan)
-- Docker Compose produksi (app + Postgres), satu binary Go yang menyajikan frontend (`embed`).
-- HTTPS, backup database, `CORS_ORIGINS` produksi.
+## Tahap 5b — Stok masuk dan impor (Selesai)
+Dipisah dari tahap 5 agar shift dan laporan bisa dipakai lebih dulu. Keduanya khusus admin dan **hanya online** (sama dengan pengelolaan produk lain).
+- Barang masuk: `POST /api/products/{id}/restock` menambah stok (opsional memperbarui harga beli), tercatat di kartu stok (`reason = restock`).
+- Impor produk dari **CSV** (`POST /api/products/import`): tambah produk baru dan perbarui yang barcodenya sudah ada. Semua atau tidak sama sekali. File Excel (.xlsx) belum didukung: simpan sebagai CSV dari Excel.
+
+## Tahap 6 — Rilis (Selesai)
+Rincian: [deployment.md](deployment.md).
+- Satu binary Go yang menyajikan frontend (`go:embed`, paket `internal/web`), cache dan header keamanan yang benar untuk PWA.
+- `Dockerfile` bertahap dan `docker-compose.prod.yml` (app + Postgres) dan `deploy/nginx.conf` (blok HTTP; HTTPS ditulis certbot; nginx dikelola di luar Docker).
+- `GET /api/health` memeriksa database; `TRUSTED_PROXY` agar pembatas login memakai IP klien asli di belakang proxy.
+- Skrip backup `pg_dump` dengan retensi, panduan pemulihan, dan `CORS_ORIGINS` produksi.
 
 ## Ditunda (setelah MVP)
 Supplier/PO, stok opname, member/poin, retur/void, promo, multi-cabang (kolom `store_id` sudah siap), printer ESC/POS langsung, pengelolaan kategori sebagai tabel, ganti sandi mandiri, log aktivitas.

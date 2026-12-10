@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react"
 import { CircleAlert, WifiOff } from "lucide-react"
 
+import { LogoWordmark } from "@/components/pos/Logo"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -33,7 +34,9 @@ export function Login() {
     <div className="grid min-h-dvh place-items-center bg-background p-4">
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center">
-          <h1 className="text-2xl font-extrabold text-primary-text">Kasirgesit</h1>
+          <h1 className="flex justify-center">
+            <LogoWordmark className="h-10" />
+          </h1>
           <p className="mt-1 text-muted-foreground">Masuk untuk mulai berjualan.</p>
         </div>
         <Card className="shadow-card">

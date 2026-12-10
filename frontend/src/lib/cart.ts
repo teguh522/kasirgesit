@@ -69,6 +69,8 @@ interface BuildSaleInput {
   /** Uang diterima. Diabaikan untuk non-tunai (dianggap pas). */
   paid: number
   now: Date
+  /** Shift terbuka saat transaksi (wajib sejak tahap 5). */
+  shiftId?: string | null
 }
 
 /** Membentuk transaksi; melempar Error berpesan Indonesia bila tidak valid. */
@@ -89,7 +91,7 @@ export function buildSale(i: BuildSaleInput): Sale {
     device_code: i.deviceCode,
     cashier_id: i.cashier.id,
     cashier_name: i.cashier.name,
-    shift_id: null,
+    shift_id: i.shiftId ?? null,
     sold_at: i.now.toISOString(),
     subtotal,
     discount,

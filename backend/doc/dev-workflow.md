@@ -31,12 +31,11 @@ Prasyarat: Go (versi pada `backend/go.mod`), Node 24+, Docker.
 docker compose up -d db                          # Postgres di 127.0.0.1:5433
 cd backend
 cp .env.example .env                             # isi JWT_SECRET (openssl rand -hex 32), ADMIN_PASSWORD
-set -a; . ./.env; set +a
-go run ./cmd/server                              # :8080
+go run ./cmd/server                              # :8080, membaca backend/.env otomatis
 
 cd ../frontend
 npm install
-npm run dev                                      # :5173, /api diteruskan ke :8080
+npm run dev                                      # :5173, /api diteruskan ke :8080 (ubah dengan API_PROXY=http://localhost:PORT)
 ```
 
 Variabel lingkungan backend ([.env.example](../.env.example)):
@@ -50,7 +49,18 @@ Variabel lingkungan backend ([.env.example](../.env.example)):
 | `STORE_NAME` | nama toko saat seed pertama | `Hasna Mart` |
 | `CORS_ORIGINS` | origin yang diizinkan, dipisah koma | `http://localhost:5173` |
 
+Tambahan untuk produksi: `TRUSTED_PROXY` (`true` = percaya `X-Forwarded-For` dari proxy; bawaan `false`). Variabel produksi lainnya ada di [deployment.md](deployment.md).
+
 `.env` tidak boleh di-commit (sudah di `.gitignore`).
+
+### Cara konfigurasi dibaca
+
+Saat start, server memuat file `.env` di **direktori kerja** (jalankan dari folder `backend/`) dengan [config.LoadDotEnv](../internal/config/dotenv.go), lalu membaca environment lewat `config.Load`.
+
+- **Variabel environment yang sudah ada menang atas `.env`.** Berguna untuk produksi/Docker (isi lewat environment, tanpa file) dan untuk menimpa satu nilai: `PORT=9000 go run ./cmd/server`.
+- File `.env` tidak ada = tidak apa-apa (dilewati). File ada tetapi formatnya salah = server berhenti dengan pesan baris yang salah.
+- Format: satu `KEY=nilai` per baris. Baris kosong dan baris berawalan `#` diabaikan. Awalan `export ` boleh. Nilai boleh diapit `"..."` atau `'...'` (tanda kutip dibuang). Nilai dengan spasi (mis. `DB_DSN`) tidak perlu kutip. **Komentar di akhir baris tidak didukung** (`#` bagian dari nilai, karena DSN/sandi bisa memuat `#`).
+- Tidak ada ekspansi variabel (`$VAR`) dan tidak ada baris lanjutan.
 
 ## Pengujian
 
@@ -58,7 +68,15 @@ Variabel lingkungan backend ([.env.example](../.env.example)):
 ```bash
 cd backend && gofmt -l . && go vet ./... && go build ./...
 ```
-Uji perilaku dengan curl terhadap server lokal. Skenario minimum untuk endpoint baru: tanpa token (401), peran salah (403), data valid, validasi gagal (422), duplikat (409), data toko lain (404). Tes otomatis `go test` ditambahkan mulai tahap 4 (idempotensi sinkron dan pengurangan stok).
+Uji perilaku dengan curl terhadap server lokal. Skenario minimum untuk endpoint baru: tanpa token (401), peran salah (403), data valid, validasi gagal (422), duplikat (409), data toko lain (404). `go test ./...` menjalankan tes unit. Tes yang butuh database (sinkron transaksi, tahap 4) **dilewati** kecuali `TEST_DB_DSN` diisi. Pakai Postgres sekali pakai agar data pengembangan tidak tersentuh:
+
+```bash
+docker run -d --rm --name kasirgesit_test_db -e POSTGRES_PASSWORD=test -e POSTGRES_DB=kasirgesit_test -p 127.0.0.1:55433:5432 postgres:17-alpine
+cd backend
+TEST_DB_DSN="host=127.0.0.1 user=postgres password=test dbname=kasirgesit_test port=55433 sslmode=disable" go test ./...
+docker stop kasirgesit_test_db     # --rm menghapusnya otomatis
+```
+Tes **menghapus dan membuat ulang tabel** di database itu. Karena itu tes menolak berjalan bila nama database pada `TEST_DB_DSN` tidak memuat kata `test`. **Jangan** arahkan ke database yang berisi data sungguhan.
 
 **Frontend**
 ```bash

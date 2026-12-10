@@ -11,7 +11,7 @@ Kode: [frontend/src/db/db.ts](../../frontend/src/db/db.ts), [frontend/src/sync/]
 | Aplikasi (HTML/JS/CSS/font) | Service worker Workbox, precache seluruh build, `navigateFallback: /index.html` (kecuali `/api/*`) | Ada |
 | Data produk | IndexedDB (Dexie), ditarik dari server | Ada |
 | Login | Hash PBKDF2 kredensial di IndexedDB | Ada |
-| Transaksi | Outbox di IndexedDB | Tahap 3 (ditulis lokal), tahap 4 (dikirim) |
+| Transaksi | Outbox di IndexedDB | Tahap 3 (ditulis lokal), tahap 4 (dikirim, selesai) |
 
 Service worker **hanya aktif pada build** (`npm run build && npm run preview`), tidak pada `npm run dev`. `registerType: autoUpdate`.
 
@@ -26,6 +26,7 @@ Database `kasirgesit`. Versi 1 (tahap 2) dan versi 2 (tahap 3).
 | `meta` | `key` | `products.lastSync` (updated_at terbaru yang diterima), `store.profile` (JSON profil toko), `device.code` (kode perangkat, tahap 3), `receipt.counter.YYYYMMDD` (urutan struk per hari, tahap 3) |
 | `sales` (v2) | `id`, index `receipt_no`, `sold_at`, `sync_status` | transaksi selesai di perangkat ini (lihat bawah) |
 | `heldOrders` (v2) | `id`, index `held_at` | pesanan yang ditahan |
+| `shifts` (v3, tahap 5) | `id`, index `opened_at`, `sync_status` | shift kasir di perangkat ini |
 
 **Aturan mengubah skema:** jangan edit `version(1)`. Tambah `version(2).stores({...})` (+ `upgrade` bila perlu), dan catat di [changelog.md](changelog.md).
 
@@ -76,7 +77,7 @@ Token JWT berlaku 12 jam. Saat online dan server menjawab `401` pada permintaan 
 - Nama, harga jual, dan harga beli **disalin** dari produk saat transaksi, supaya riwayat tidak berubah bila produk diedit.
 - `total = subtotal - discount`. Diskon (rupiah, per transaksi) tidak boleh melebihi subtotal.
 - `method`: `cash` | `qris` | `transfer`; satu pembayaran per transaksi (split payment ditunda). `payments[].amount` = **total transaksi** yang dialokasikan ke metode itu (bukan uang yang diterima); uang yang diterima ada di `paid`, kembaliannya di `change`. `qris`/`transfer`: `paid = total`, `change = 0`, kasir menandai lunas. `cash`: `paid >= total`, `change = paid - total`.
-- `sync_status`: `pending` (belum dikirim). Tahap 4 menambah `synced` dan `failed`.
+- `sync_status`: `pending` | `synced` | `failed` (arti dan aturannya di bagian Push transaksi, tahap 4).
 - `shift_id` selalu `null` sampai tahap 5.
 
 ### Menyimpan transaksi
@@ -86,10 +87,10 @@ Satu transaksi Dexie `rw` atas `sales`, `products`, `meta`: (1) naikkan `receipt
 `receipt_no` = `<device.code>-<YYYYMMDD>-<urutan 4 digit>`. Tanggal memakai jam perangkat (zona waktu perangkat). `device.code` = 4 karakter acak dari `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` dibuat sekali per perangkat dan disimpan di `meta`. Urutan naik per perangkat per hari sehingga unik antar perangkat.
 
 ### Stok lokal sebelum terkirim
-Stok yang tampil di perangkat = **stok server dikurangi jumlah item pada transaksi `pending`**. Konsekuensinya:
+Stok yang tampil di perangkat = **stok server dikurangi jumlah item pada transaksi yang belum `synced`** (`pending` dan `failed`). Konsekuensinya:
 - Menjual mengurangi `products.stock` lokal langsung.
 - Pull produk dan penyimpanan produk oleh admin harus memakai `applyPendingStock()` ([db/stock.ts](../../frontend/src/db/stock.ts); pembacaan transaksi pending: `loadPendingMap()` di [db/sales.ts](../../frontend/src/db/sales.ts)) agar stok server yang baru diterima tidak membatalkan pengurangan lokal.
-- Tahap 4: setelah transaksi berstatus `synced`, ia tidak lagi dikurangkan, dan pull berikutnya membawa stok server yang sudah berkurang. **Tandai `synced` lebih dulu, baru pull.**
+- Setelah transaksi berstatus `synced` ia tidak lagi dikurangkan, dan pull berikutnya membawa stok server yang sudah berkurang. **Tandai `synced` lebih dulu, baru pull** (tahap 4).
 
 ### Penjualan saat stok tercatat habis
 Tidak diblokir. Barang fisik yang ada di toko tetap bisa dijual; tampil toast peringatan dan stok menjadi minus (sesuai aturan stok minus di bawah). Badge produk tetap "Habis".
@@ -101,35 +102,67 @@ Tidak diblokir. Barang fisik yang ada di toko tetap bisa dijual; tampil toast pe
 Hanya di memori halaman. Muat ulang halaman = keranjang hilang; gunakan Tahan pesanan untuk menyimpan.
 
 ### Indikator
-Header menampilkan "N belum terkirim" (jumlah `sales` berstatus `pending`). Pengiriman: tahap 4.
+Header menampilkan "N belum terkirim" (jumlah `sales` berstatus `pending`) dan, sejak tahap 4, "N gagal dikirim". Pengiriman: lihat bagian Push transaksi.
 
 ## Push transaksi (tahap 4)
 
-**Status: Direncanakan.** Rancangan di bawah adalah kesepakatan tim; ubah di sini dulu bila ingin berbeda.
+**Status: Selesai.** Kontrak endpoint dan aturan validasi: [api.md](api.md#post-apisynctransactions-admin-cashier). Kode klien: `frontend/src/sync/sales.ts`.
 
-### Outbox
-Setiap transaksi selesai ditulis ke IndexedDB dalam **satu transaksi Dexie**: baris di `sales` (status lokal `pending`) + pengurangan stok lokal produk. Belum ada panggilan server di jalur kasir.
+### Status transaksi lokal (`sales.sync_status`)
 
-### Identitas dan nomor struk
-- `id` transaksi = UUID dibuat di client. Server memakainya sebagai kunci idempotensi: mengirim ulang transaksi yang sama aman.
-- `receipt_no` = `KODEPERANGKAT-YYYYMMDD-0001` (urutan per perangkat per hari). `device_id` dibuat sekali per perangkat dan disimpan di `meta`.
+| Status | Arti | Dikurangkan dari stok server saat pull? |
+| --- | --- | --- |
+| `pending` | belum dikirim (atau gagal jaringan, akan dicoba lagi) | ya |
+| `failed` | ditolak server (`rejected`); butuh penanganan | **ya** (barang fisik sudah keluar) |
+| `synced` | server sudah menyimpan (`created`/`duplicate`) | tidak (sudah ada di stok server) |
 
-### Endpoint
-`POST /api/sync/transactions` (admin, cashier). Body: `{"device_id": "...", "sales": [ {id, receipt_no, cashier_id, shift_id, sold_at, subtotal, discount, total, paid, change, items:[...], payments:[...]} ]}`, maksimum 100 transaksi per permintaan.
+Field tambahan di record lokal (tanpa perubahan skema Dexie): `sync_error?: string` (alasan penolakan), `synced_at?: string`. `applyPendingStock` memakai semua transaksi yang statusnya **bukan `synced`**.
 
-Response: `{"results": [ {"id": "...", "status": "created" | "duplicate" | "rejected", "error": "..."} ]}`. Satu transaksi gagal tidak menggagalkan yang lain.
+### Alur `syncNow()` (urutan WAJIB)
+1. **Kirim transaksi** (`pushSales`): ambil `pending` terurut `sold_at`, kirim per ≤ 50, proses `results`, ulangi sampai habis atau terjadi kegagalan jaringan.
+2. **Setelah semua hasil dicatat (`synced`/`failed`)**, baru **tarik** profil toko dan produk (`pullProducts`). Menukar urutan ini membuat stok lokal salah (transaksi dikurangi dua kali atau tidak sama sekali).
 
-Server, per transaksi, dalam satu `db.Transaction(...)` GORM:
-1. Sisipkan `sales`, `sale_items`, `payments` dengan `clause.OnConflict{DoNothing: true}` pada `id` → `duplicate` bila sudah ada.
-2. Kurangi `products.stock` dan catat `stock_movements`.
-3. Validasi: `total = subtotal - discount`, tunai `paid >= total`, produk milik `store_id` token, `cashier_id` = user token (kecuali admin).
+### Pemetaan hasil
+- `created` / `duplicate` → `synced`, isi `synced_at`.
+- `rejected` → `failed`, simpan `error` ke `sync_error`. **Tidak dicoba ulang otomatis.**
+- Hasil `error` (gangguan sementara di server), kegagalan jaringan, `5xx`, atau `401` → transaksi tetap `pending`, kirim dihentikan, dicoba lagi pada pemicu berikutnya. (`401`: pengguna diarahkan login ulang; data tetap aman di perangkat.)
+- Respons tidak memuat suatu `id` yang dikirim → transaksi itu tetap `pending`.
+
+### Pemicu
+Segera setelah transaksi disimpan (bila online), saat kembali online, tiap 60 detik, dan tombol sinkron manual. Satu proses sinkron pada satu waktu.
+
+### Penanganan `failed`
+Halaman **Pengaturan** menampilkan kartu "Sinkronisasi": jumlah `pending` dan `failed`, daftar transaksi `failed` (nomor struk + alasan), dan tombol **Coba kirim lagi** (mengembalikan ke `pending`) serta **Kirim sekarang**. MVP **tidak** menyediakan menghapus transaksi `failed` (data penjualan tidak boleh hilang diam-diam); penyebab umumnya data produk/kasir yang tidak dikenal server dan diselesaikan oleh admin.
 
 ### Stok dan konflik
-- **Server adalah sumber kebenaran stok.** Penjualan offline boleh membuat stok **minus** di server; itu dicatat apa adanya (jual dulu, rapikan lewat barang masuk/opname). Jangan menolak penjualan yang sudah terjadi di toko.
-- Setelah push, klien menjalankan pull produk sehingga stok lokal mengikuti server.
-
-### Percobaan ulang
-Gagal jaringan/5xx → coba lagi dengan jeda bertahap. `4xx` pada satu transaksi (`rejected`) → tandai `failed` di outbox, tampilkan di indikator, jangan diulang otomatis.
+- **Server adalah sumber kebenaran stok.** Penjualan offline boleh membuat stok **minus** di server; dicatat apa adanya (rapikan lewat barang masuk/opname). Penjualan yang sudah terjadi di toko tidak pernah ditolak karena stok.
+- Admin yang mengubah stok produk saat ada transaksi `pending` di perangkat lain: stok server ditimpa nilai admin, lalu transaksi pending dikurangkan saat tiba. Ini disengaja (admin memegang angka yang dilihatnya; opname resmi: setelah MVP).
 
 ### Indikator di UI
-Header menampilkan jumlah transaksi belum terkirim; tombol sinkron manual mengirim outbox lalu menarik produk.
+Header: badge "N belum terkirim" (`pending`) dan badge "N gagal dikirim" (`failed`, gaya `danger`, dengan ikon). Bukan hanya warna.
+
+## Barang masuk dan impor (tahap 5b)
+
+Keduanya **hanya online dan khusus admin**, tidak ada antrean offline (seperti tambah/ubah produk). Setelah berhasil, klien menjalankan `syncNow()` sehingga stok/produk baru turun ke IndexedDB lewat pull biasa (`applyPendingStock` tetap berlaku). Gagal jaringan = pesan galat, tidak ada yang tersimpan; coba lagi setelah online.
+
+## Shift (tahap 5)
+
+**Status: Selesai.** Kontrak server: [api.md](api.md#post-apisyncshifts-admin-cashier). Kode klien: `frontend/src/db/shifts.ts`, `frontend/src/sync/shifts.ts`, `frontend/src/lib/shift.ts` (hitungan kas).
+
+**Kode perangkat** (`device.code`) dibuat saat **pertama dibutuhkan** (membuka shift atau menyimpan transaksi, mana yang lebih dulu) lewat `db/device.ts`, karena `device_id` wajib terisi saat mengirim shift.
+
+### Record lokal (`shifts`, Dexie v3)
+`{id, cashier_id, cashier_name, device_code, opened_at, closed_at|null, opening_cash, expected_cash?, counted_cash?, note?, sync_status: "pending"|"synced"|"failed", sync_error?}`. Migrasi v2 → v3 hanya menambah tabel; data lama tidak berubah.
+
+### Aturan
+- **Satu shift terbuka per perangkat.** Penjualan hanya bisa dicatat bila ada shift terbuka (`saveSale` menolak dengan pesan "Buka shift dulu."). Kasir lain boleh menjual di shift yang terbuka; pembuka tetap tercatat. Ganti orang = tutup lalu buka shift baru.
+- **Buka shift** = tulis record dengan `closed_at = null` (`opening_cash` ≥ 0), `sync_status = pending`. Offline pun bisa.
+- **Tutup shift**: klien menghitung `expected_cash = opening_cash + Σ payments cash` dari `sales` lokal dengan `shift_id` shift itu; kasir mengisi `counted_cash` dan catatan; selisih ditampilkan sebelum konfirmasi. Setelah ditutup, record tidak berubah dan `sync_status = pending` lagi.
+- Setiap `sales.shift_id` diisi id shift terbuka saat transaksi disimpan (dalam transaksi Dexie yang sama).
+
+### Urutan `syncNow()` sejak tahap 5
+1. `pushShifts` (shift `pending`, ≤ 50 per permintaan, urut `opened_at`),
+2. `pushSales`,
+3. tarik profil toko + produk.
+
+Shift lebih dulu karena server menolak transaksi dengan `shift_id` yang belum dikenal. Pemetaan hasil sama dengan transaksi: `created`/`updated`/`duplicate` → `synced`; `rejected` → `failed` (+ `sync_error`, muncul di kartu Sinkronisasi dengan tombol "Coba kirim lagi"); `error`/jaringan → tetap `pending` dan berhenti. Bila `pushShifts` gagal karena jaringan, `pushSales` tidak dijalankan.

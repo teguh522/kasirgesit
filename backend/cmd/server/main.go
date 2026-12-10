@@ -16,9 +16,18 @@ import (
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/middleware"
 	"kasirgesit/internal/models"
+	"kasirgesit/internal/web"
 )
 
 func main() {
+	// Muat backend/.env bila ada (environment yang sudah ada tidak ditimpa).
+	loaded, err := config.LoadDotEnv(".env")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if loaded {
+		log.Print("konfigurasi dimuat dari .env")
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatal(err)
@@ -29,9 +38,12 @@ func main() {
 	}
 
 	auth := handlers.NewAuth(db, []byte(cfg.JWTSecret))
+	auth.TrustProxy = cfg.TrustProxy
 	products := &handlers.Product{DB: db}
 	users := &handlers.User{DB: db}
 	store := &handlers.Store{DB: db}
+	syncH := &handlers.Sync{DB: db}
+	reportH := &handlers.Report{DB: db}
 
 	authed := middleware.Auth([]byte(cfg.JWTSecret))
 	admin := middleware.RequireRole(models.RoleAdmin)
@@ -43,6 +55,12 @@ func main() {
 	}
 
 	handle("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if sqlDB, err := db.DB(); err != nil || sqlDB.PingContext(ctx) != nil {
+			httpx.Error(w, http.StatusServiceUnavailable, "Database tidak dapat dihubungi.")
+			return
+		}
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	handle("POST /api/auth/login", auth.Login)
@@ -56,14 +74,26 @@ func main() {
 	handle("POST /api/products", products.Create, authed, admin)
 	handle("PUT /api/products/{id}", products.Update, authed, admin)
 	handle("DELETE /api/products/{id}", products.Delete, authed, admin)
+	handle("POST /api/products/{id}/restock", products.Restock, authed, admin)
+	handle("POST /api/products/import", products.Import, authed, admin)
+
+	handle("POST /api/sync/transactions", syncH.Transactions, authed, staff)
+	handle("POST /api/sync/shifts", syncH.Shifts, authed, staff)
+	handle("GET /api/reports/daily", reportH.Daily, authed, admin)
 
 	handle("GET /api/users", users.List, authed, admin)
 	handle("POST /api/users", users.Create, authed, admin)
 	handle("PUT /api/users/{id}", users.Update, authed, admin)
 
+	// Rute API yang tidak ada (atau metode salah) = JSON 404; jalur lain dilayani frontend tertanam.
+	handle("/api/", func(w http.ResponseWriter, r *http.Request) {
+		httpx.Error(w, http.StatusNotFound, "Alamat API tidak ditemukan.")
+	})
+	mux.Handle("/", web.Handler(web.Embedded()))
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           middleware.Chain(mux, middleware.Recover, middleware.Logging, middleware.CORS(cfg.CORSOrigins)),
+		Handler:           middleware.Chain(mux, middleware.Recover, middleware.Logging, middleware.SecureHeaders, middleware.CORS(cfg.CORSOrigins)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

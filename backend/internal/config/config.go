@@ -14,6 +14,8 @@ type Config struct {
 	AdminPassword string
 	StoreName     string
 	CORSOrigins   []string
+	// TrustProxy: percaya X-Forwarded-For (hanya bila server di belakang proxy tepercaya).
+	TrustProxy bool
 }
 
 func Load() (*Config, error) {
@@ -24,6 +26,7 @@ func Load() (*Config, error) {
 		AdminUsername: env("ADMIN_USERNAME", "admin"),
 		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
 		StoreName:     env("STORE_NAME", "Hasna Mart"),
+		TrustProxy:    env("TRUSTED_PROXY", "false") == "true",
 	}
 	for o := range strings.SplitSeq(env("CORS_ORIGINS", "http://localhost:5173"), ",") {
 		if o = strings.TrimSpace(o); o != "" {

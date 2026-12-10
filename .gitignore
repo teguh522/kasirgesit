@@ -1,6 +1,10 @@
 .env
 *.env.local
 node_modules/
-dist/
+/frontend/dist/
+/backend/internal/web/dist/*
+!/backend/internal/web/dist/.gitkeep
+/backups/
 backend/server
 backend/bin/
+/Logo-KasirGesit/

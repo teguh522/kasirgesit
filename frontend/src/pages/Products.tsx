@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { Pencil, Plus, Search, Trash2 } from "lucide-react"
+import { PackagePlus, Pencil, Plus, Search, Trash2, Upload } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -16,7 +16,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { ImportDialog } from "@/components/pos/ImportDialog"
 import { ProductForm } from "@/components/pos/ProductForm"
+import { RestockDialog } from "@/components/pos/RestockDialog"
 import { StockBadge } from "@/components/pos/StatusBadge"
 import { api } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
@@ -43,6 +45,8 @@ export function Products() {
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState("")
   const [editing, setEditing] = useState<Product | null | undefined>(undefined) // undefined = tertutup, null = baru
+  const [restocking, setRestocking] = useState<Product | null>(null)
+  const [importing, setImporting] = useState(false)
   const [deleting, setDeleting] = useState<Product | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
 
@@ -76,6 +80,9 @@ export function Products() {
   const rowActions = (p: Product) =>
     isAdmin && (
       <div className="flex justify-end gap-1">
+        <Button variant="ghost" size="icon" aria-label={`Barang masuk ${p.name}`} title="Barang masuk" disabled={!canEdit} onClick={() => setRestocking(p)}>
+          <PackagePlus strokeWidth={1.75} />
+        </Button>
         <Button variant="ghost" size="icon" aria-label={`Ubah ${p.name}`} disabled={!canEdit} onClick={() => setEditing(p)}>
           <Pencil strokeWidth={1.75} />
         </Button>
@@ -100,6 +107,11 @@ export function Products() {
           />
         </div>
         {isAdmin && (
+          <Button variant="secondary" onClick={() => setImporting(true)} disabled={!canEdit}>
+            <Upload strokeWidth={1.75} /> Impor CSV
+          </Button>
+        )}
+        {isAdmin && (
           <Button onClick={() => setEditing(null)} disabled={!canEdit}>
             <Plus strokeWidth={1.75} /> Tambah produk
           </Button>
@@ -108,7 +120,7 @@ export function Products() {
 
       {isAdmin && !online && (
         <p role="status" className="mb-4 rounded-md bg-warning-soft p-3 text-sm font-medium text-warning">
-          Tidak ada internet. Produk tetap bisa dilihat, tetapi tambah, ubah, dan hapus perlu internet.
+          Tidak ada internet. Produk tetap bisa dilihat, tetapi tambah, ubah, hapus, barang masuk, dan impor perlu internet.
         </p>
       )}
 
@@ -168,7 +180,7 @@ export function Products() {
                   <TableHead className="text-[13px] font-semibold">Kategori</TableHead>
                   <TableHead className="text-right text-[13px] font-semibold">Harga jual</TableHead>
                   <TableHead className="text-[13px] font-semibold">Stok</TableHead>
-                  {isAdmin && <TableHead className="w-28" />}
+                  {isAdmin && <TableHead className="w-36" />}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -228,6 +240,18 @@ export function Products() {
           }}
         />
       )}
+
+      {restocking && (
+        <RestockDialog
+          product={restocking}
+          onClose={() => setRestocking(null)}
+          onDone={() => {
+            setRestocking(null)
+            void syncNow()
+          }}
+        />
+      )}
+      {importing && <ImportDialog products={products ?? []} onClose={() => setImporting(false)} onImported={() => void syncNow()} />}
 
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && !deleteBusy && setDeleting(null)}>
         <AlertDialogContent>
