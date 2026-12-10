@@ -40,6 +40,8 @@ curl http://127.0.0.1:8080/api/health                 # {"status":"ok"}
 
 Lalu pasang nginx dan HTTPS (lihat bagian berikut). Buka `https://DOMAIN`, masuk dengan `ADMIN_USERNAME` / `ADMIN_PASSWORD`. `ADMIN_PASSWORD` hanya dipakai **sekali** (saat belum ada admin); mengubahnya di `.env` sesudahnya tidak mengganti sandi admin.
 
+**Sejak tahap 7 (Direncanakan):** seed admin/toko dari `.env` diganti **platform admin**. Buka `https://DOMAIN/platform`, masuk dengan `PLATFORM_ADMIN_USERNAME` / `PLATFORM_ADMIN_PASSWORD`, lalu buat tenant (usaha), toko pertama, dan akun owner dari sana. Pengguna toko masuk di `https://DOMAIN` dengan kode usaha.
+
 ### nginx dan HTTPS
 
 [deploy/nginx.conf](../../deploy/nginx.conf) hanya berisi **satu blok `server` HTTP (port 80)**: kompresi, batas ukuran body, dan `proxy_pass http://127.0.0.1:8080`. Tidak ada konfigurasi TLS di sana; certbot yang menulisnya.
@@ -69,7 +71,8 @@ Hal penting di konfigurasi itu (jangan dihapus, dan pertahankan bila certbot men
 | `POSTGRES_PASSWORD` | ya | sandi database. **Pakai heksadesimal** (`openssl rand -hex 24`): sandi dengan spasi atau tanda kutip merusak DSN |
 | `JWT_SECRET` | ya | ≥ 32 karakter acak (`openssl rand -hex 32`). Mengganti nilainya mengeluarkan semua pengguna (token lama tidak berlaku) |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | ya | admin pertama (≥ 8 karakter) |
-| `STORE_NAME` | tidak | nama toko saat seed pertama (bawaan `Hasna Mart`) |
+| `STORE_NAME` | tidak | nama toko saat seed pertama (bawaan `Hasna Mart`); **dihapus di tahap 7** |
+| `PLATFORM_ADMIN_USERNAME` / `PLATFORM_ADMIN_PASSWORD` | disarankan (tahap 7) | platform admin pertama (sandi ≥ 12 karakter); dipakai sekali, saat belum ada platform admin. Bila kosong, server tetap jalan tetapi tanpa platform admin (konsol platform baru ada di 7e); bila diisi kurang dari 12 karakter, server menolak start |
 | `APP_PORT` | tidak | port `app` di `127.0.0.1` host (bawaan 8080); samakan dengan `proxy_pass` nginx |
 
 `DB_DSN`, `CORS_ORIGINS`, `PORT`, dan `TRUSTED_PROXY=true` diatur oleh `docker-compose.prod.yml`; tidak perlu diisi di `.env`.
@@ -83,7 +86,9 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 Skema database diperbarui otomatis saat `app` start (`AutoMigrate` hanya **menambah** tabel/kolom, tidak pernah menghapus). **Backup dulu** sebelum rilis yang mengubah skema. Perangkat kasir mengambil versi baru sendiri (service worker `autoUpdate`) saat online; transaksi offline tidak hilang karena tersimpan di IndexedDB.
 
-Rollback: kembalikan commit sebelumnya lalu `up -d --build` lagi. Kolom/tabel yang sudah ditambahkan dibiarkan (kompatibel mundur). Bila data rusak, pulihkan dari backup (di bawah).
+**Rilis tahap 7 (belum ada data produksi):** skema berubah besar (tenant, `users.store_id` dihapus) dan **tidak ada migrasi data**. Database dibuat ulang: `docker compose -f docker-compose.prod.yml down -v` (menghapus volume `pgdata`), set `PLATFORM_ADMIN_*` di `.env`, lalu `up -d --build`. Sesudah ada data produksi, aturan "backup dulu" di atas berlaku penuh. Tenant pertama dibuat lewat konsol platform (7e).
+
+Rollback: kembalikan commit sebelumnya lalu `up -d --build` lagi. Kolom/tabel yang sudah ditambahkan dibiarkan (kompatibel mundur). Bila data rusak, pulihkan dari backup (di bawah). **Pengecualian:** rollback ke versi sebelum tahap 7 tidak kompatibel (skema satu-toko berbeda); mundur ke sana berarti membuat ulang database.
 
 ## Backup dan pemulihan
 

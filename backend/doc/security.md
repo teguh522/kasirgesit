@@ -4,23 +4,27 @@ Kode: [middleware.go](../internal/middleware/middleware.go), [handlers/auth.go](
 
 ## Peran
 
-| Aksi | admin | cashier |
-| --- | --- | --- |
-| Lihat produk, profil toko | ya | ya |
-| Tambah/ubah/hapus produk | ya | tidak |
-| Kelola pengguna | ya | tidak |
-| Transaksi/kasir (tahap 3) | ya | ya |
+| Aksi | owner (tahap 7) | admin | cashier |
+| --- | --- | --- | --- |
+| Lihat produk, profil toko | ya | ya | ya |
+| Tambah/ubah/hapus produk | ya | ya | tidak |
+| Kelola pengguna | ya (semua) | tidak (tahap 7; sebelumnya ya) | tidak |
+| Kelola toko (tambah/ubah toko tenant) | ya | tidak | tidak |
+| Transaksi/kasir | ya | ya | ya |
+| Laporan, barang masuk, impor | ya | ya | tidak |
+
+Pada tabel ini `owner` mencakup semua hak `admin`. Peran tenant berlaku **per toko aktif** (lihat toko aktif di token), kecuali kelola pengguna dan toko yang berlaku untuk seluruh tenant. Peran platform (`platform admin`) terpisah total dari peran tenant: lihat [Isolasi tenant](#isolasi-tenant-tahap-7).
 
 Hak akses **ditegakkan di server** (`RequireRole`). Menyembunyikan tombol di UI hanya kenyamanan, bukan pengaman.
 
 ## Autentikasi
 
-- Login `POST /api/auth/login`. Sandi admin minimal 8 karakter; PIN kasir minimal 4 karakter.
+- Login `POST /api/auth/login` dengan **kode usaha** + username + sandi (tahap 7). Sandi admin/owner minimal 8 karakter; PIN kasir minimal 4 karakter.
 - Disimpan bcrypt (`DefaultCost`). Respons login memakai pesan sama untuk "user tidak ada" dan "sandi salah", dan tetap menjalankan bcrypt dummy agar waktu respons seragam.
-- **Batas percobaan:** 5 gagal per menit per `username|IP` → `429`. Penting karena PIN pendek. Disimpan di memori proses (hilang saat restart; belum cocok untuk banyak instance). IP dari `RemoteAddr` saja, **bukan** `X-Forwarded-For` (bisa dipalsukan). Bila nanti di belakang reverse proxy, ubah dengan sengaja dan catat di sini.
-- JWT HS256, berlaku 12 jam, klaim: `sub` (user id), `sid` (store id), `role`. Hanya HS256 yang diterima (`WithValidMethods`), token `alg:none` ditolak.
+- **Batas percobaan:** 5 gagal per menit per `tenant|username|IP` (tahap 7; sebelumnya `username|IP`) → `429`. Penting karena PIN pendek. Disimpan di memori proses (hilang saat restart; belum cocok untuk banyak instance). IP dari `RemoteAddr` saja, **bukan** `X-Forwarded-For` (bisa dipalsukan). Bila nanti di belakang reverse proxy, ubah dengan sengaja dan catat di sini.
+- JWT HS256, berlaku 12 jam, klaim: `sub` (user id), `tid` (tenant id, tahap 7), `sid` (store id aktif), `role`, `aud` (`tenant` atau `platform`, tahap 7). Hanya HS256 yang diterima (`WithValidMethods`), token `alg:none` ditolak.
 - `JWT_SECRET` wajib minimal 32 karakter; server tidak mau start bila kurang. Nilai dibaca dari environment atau `backend/.env` (environment menang). `.env` ada di `.gitignore`; jangan di-commit dan jangan ditempel ke tiket/chat.
-- Admin pertama dibuat dari `ADMIN_PASSWORD` hanya bila belum ada admin. Setelah itu variabel ini diabaikan.
+- Sebelum tahap 7: admin pertama dibuat dari `ADMIN_PASSWORD` hanya bila belum ada admin. **Sejak tahap 7** seed ini dihapus: database kosong hanya membuat platform admin dari `PLATFORM_ADMIN_USERNAME`/`PLATFORM_ADMIN_PASSWORD` (bila belum ada); tenant dan owner pertama dibuat lewat konsol platform. Setelah platform admin ada, variabel ini diabaikan.
 
 ## Pengiriman transaksi (`POST /api/sync/transactions`)
 
@@ -33,6 +37,19 @@ Hak akses **ditegakkan di server** (`RequireRole`). Menyembunyikan tombol di UI 
 ## Isolasi toko
 
 `store_id` selalu diambil dari token, tidak dari body/query. Setiap query data menyertakan `store_id`. Akses ke ID milik toko lain menghasilkan `404`.
+
+## Isolasi tenant (tahap 7)
+
+**Status: Selesai (7a sampai 7e): token, `TenantGuard`, `RequireFeature`, login kode usaha, konsol platform dan `PlatformAuth`.** Model: banyak tenant dalam satu database. Prinsip: **tenant tidak pernah ditentukan klien selain saat login**, dan toko aktif tidak bisa diganti tanpa pemeriksaan server.
+
+- **Penerbitan token:** `sid` hanya diterbitkan bila toko itu milik `tid` dan pengguna berhak mengaksesnya (`owner`: semua toko aktif tenant; `admin`/`cashier`: toko di `user_stores`). Ganti toko lewat `POST /api/auth/switch-store` menerbitkan token baru setelah pemeriksaan yang sama.
+- **`TenantGuard`** (middleware setelah `Auth`) pada **setiap permintaan** memastikan: tenant `active` (bila `suspended`: `403` "Akun usaha Anda ditangguhkan. Hubungi Kasirgesit."), dan toko `sid` milik `tid` serta aktif. Hasil pemeriksaan di-cache di memori proses 30 detik, sehingga penangguhan, penonaktifan toko, dan perubahan fitur berlaku paling lambat 30 detik (cache per proses; saat server lebih dari satu instance, ganti dengan cache bersama atau tanpa cache).
+- **Fitur:** `RequireFeature("kunci")` menolak dengan `403` bila fitur tidak aktif untuk tenant. Penegakan di server; menyembunyikan menu di UI hanya kenyamanan.
+- **Pengguna:** `username` unik per tenant. Login dengan kode usaha yang salah dan sandi yang salah memberi pesan sama (tidak membocorkan keberadaan tenant), dan bcrypt dummy tetap dijalankan.
+- **Token platform** (`aud = platform`) hanya diterima `PlatformAuth` di `/api/platform/*`; token tenant (`aud = tenant`) ditolak di sana, dan sebaliknya (`401`). Token lama tanpa `aud`/`tid` (diterbitkan sebelum rilis tahap 7) ditolak sehingga pengguna harus masuk ulang.
+- **Konsol platform** hanya online, pembatas percobaan login terpisah (kunci `platform|username|IP`), sandi minimal 12 karakter. Platform admin tidak melihat data transaksi tenant; hanya mengelola tenant, batas, status, dan modul.
+- **Risiko yang diterima:** satu `JWT_SECRET` untuk semua tenant dan platform (pemisahan lewat `aud`); tidak ada Row-Level Security Postgres di tahap ini (dipertimbangkan kemudian sebagai pagar tambahan); pencabutan sesi dari server belum ada (penangguhan tenant efektif lewat `TenantGuard`, bukan dengan mencabut token).
+- **Tes wajib** (`go test`, `TEST_DB_DSN`): token tenant A tidak bisa membaca/menulis data tenant B (`404`); `sid` bukan milik `tid` ditolak; tenant ditangguhkan `403`; fitur mati `403`; token platform dan tenant tidak saling berlaku.
 
 ## Input
 
@@ -53,6 +70,8 @@ Hanya origin di `CORS_ORIGINS` (default `http://localhost:5173`) yang mendapat h
 | Data produk | IndexedDB | Tidak rahasia, tetapi memuat harga beli. Dipakai kasir; pertimbangkan menyembunyikan `cost_price` dari kasir sebelum multi-toko. |
 
 Keluar (logout) menghapus token dan user sesi, tetapi **tidak** menghapus data lokal dan hash kredensial (agar kasir lain bisa masuk offline di perangkat yang sama).
+
+**Tahap 7:** data lokal dipisah per tenant dan toko (database Dexie per toko) dan hash kredensial berkunci `kodeusaha|username`, sehingga perangkat yang dipakai bergantian antar toko/tenant tidak mencampur data ([offline-sync.md](offline-sync.md#pemisahan-data-per-toko-tahap-7)). Perangkat yang dipakai bersama antar-usaha berbeda tetap menyimpan data kedua usaha secara lokal; kunci layar OS tetap diperlukan.
 
 ## Transport
 

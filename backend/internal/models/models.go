@@ -8,14 +8,16 @@ import (
 )
 
 const (
+	RoleOwner   = "owner" // seluruh tenant (tahap 7)
 	RoleAdmin   = "admin"
 	RoleCashier = "cashier"
 )
 
-// Store disiapkan sejak awal agar mudah dibuka untuk toko lain.
-// MVP hanya melayani satu toko (ID 1).
+// Store = toko/cabang milik satu tenant (tahap 7).
 type Store struct {
 	ID        uint      `gorm:"primaryKey" json:"id"`
+	TenantID  uint      `gorm:"not null;default:0;index" json:"tenant_id"`
+	Active    bool      `gorm:"not null;default:true" json:"active"`
 	Name      string    `gorm:"not null" json:"name"`
 	Address   string    `json:"address"`
 	Footer    string    `json:"footer"`
@@ -25,8 +27,8 @@ type Store struct {
 
 type User struct {
 	ID           string    `gorm:"primaryKey;type:uuid" json:"id"`
-	StoreID      uint      `gorm:"not null;index;uniqueIndex:idx_user_store_username" json:"store_id"`
-	Username     string    `gorm:"not null;uniqueIndex:idx_user_store_username" json:"username"`
+	TenantID     uint      `gorm:"not null;default:0;index;uniqueIndex:idx_user_tenant_username" json:"tenant_id"`
+	Username     string    `gorm:"not null;uniqueIndex:idx_user_tenant_username" json:"username"`
 	Name         string    `gorm:"not null" json:"name"`
 	Role         string    `gorm:"not null" json:"role"`
 	PasswordHash string    `gorm:"not null" json:"-"`

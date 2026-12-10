@@ -30,13 +30,27 @@ Prasyarat: Go (versi pada `backend/go.mod`), Node 24+, Docker.
 ```bash
 docker compose up -d db                          # Postgres di 127.0.0.1:5433
 cd backend
-cp .env.example .env                             # isi JWT_SECRET (openssl rand -hex 32), ADMIN_PASSWORD
+cp .env.example .env                             # isi JWT_SECRET (openssl rand -hex 32), PLATFORM_ADMIN_PASSWORD (>= 12 karakter)
 go run ./cmd/server                              # :8080, membaca backend/.env otomatis
+go run ./cmd/seed-tenant -password 'rahasia123'  # tenant dev: kode hasnamart, owner admin (sekali; lihat di bawah)
 
 cd ../frontend
 npm install
 npm run dev                                      # :5173, /api diteruskan ke :8080 (ubah dengan API_PROXY=http://localhost:PORT)
 ```
+
+### Tenant untuk pengembangan (`cmd/seed-tenant`)
+
+Database baru tidak punya tenant (tenant dibuat lewat konsol platform, tahap 7e). Untuk mengembangkan dan mencoba aplikasi, buat satu tenant dengan perintah ini ([cmd/seed-tenant/main.go](../cmd/seed-tenant/main.go)); jalankan dari folder `backend/`:
+
+```bash
+go run ./cmd/seed-tenant -password 'rahasia123'
+# pilihan: -code hasnamart -name "Hasna Mart" -owner admin -owner-name Admin -max-stores 0 -max-users 0
+```
+
+- Membuat tenant (jenis usaha `retail`, modul dari preset), satu toko dengan nama usaha, dan satu `owner`. Setelah itu masuk di aplikasi dengan **kode usaha** `hasnamart`, username `admin`, dan sandi yang Anda berikan. Sandi juga bisa lewat environment `SEED_PASSWORD` (agar tidak tertinggal di riwayat shell).
+- Memakai konfigurasi yang sama dengan server (`backend/.env`, `DB_DSN`), memastikan skema ada, dan **idempoten**: bila kode usaha sudah ada, perintah hanya melapor dan tidak mengubah apa pun.
+- **Hanya untuk pengembangan.** Perintah menolak berjalan bila host database bukan `localhost`/`127.0.0.1`/`::1`, kecuali diberi `-force`. Batas `-max-stores`/`-max-users` bawaan 0 (tanpa batas) agar tidak mengganggu pengembangan. Di produksi buat tenant lewat konsol platform.
 
 Variabel lingkungan backend ([.env.example](../.env.example)):
 
@@ -45,8 +59,7 @@ Variabel lingkungan backend ([.env.example](../.env.example)):
 | `PORT` | port server | `8080` |
 | `DB_DSN` | DSN PostgreSQL | Postgres proyek di `localhost:5433` |
 | `JWT_SECRET` | rahasia JWT, **wajib ≥ 32 karakter** | (tidak ada) |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | admin pertama; password wajib ≥ 8 karakter saat belum ada admin | `admin` / (tidak ada) |
-| `STORE_NAME` | nama toko saat seed pertama | `Hasna Mart` |
+| `PLATFORM_ADMIN_USERNAME` / `PLATFORM_ADMIN_PASSWORD` | platform admin pertama (tahap 7); sandi ≥ 12 karakter, kosong = tidak dibuat | `platform` / (kosong) |
 | `CORS_ORIGINS` | origin yang diizinkan, dipisah koma | `http://localhost:5173` |
 
 Tambahan untuk produksi: `TRUSTED_PROXY` (`true` = percaya `X-Forwarded-For` dari proxy; bawaan `false`). Variabel produksi lainnya ada di [deployment.md](deployment.md).
@@ -68,12 +81,12 @@ Saat start, server memuat file `.env` di **direktori kerja** (jalankan dari fold
 ```bash
 cd backend && gofmt -l . && go vet ./... && go build ./...
 ```
-Uji perilaku dengan curl terhadap server lokal. Skenario minimum untuk endpoint baru: tanpa token (401), peran salah (403), data valid, validasi gagal (422), duplikat (409), data toko lain (404). `go test ./...` menjalankan tes unit. Tes yang butuh database (sinkron transaksi, tahap 4) **dilewati** kecuali `TEST_DB_DSN` diisi. Pakai Postgres sekali pakai agar data pengembangan tidak tersentuh:
+Uji perilaku dengan curl terhadap server lokal. Skenario minimum untuk endpoint baru: tanpa token (401), peran salah (403), data valid, validasi gagal (422), duplikat (409), data toko lain (404). `go test -p 1 ./...` menjalankan semua tes (`-p 1` wajib: tes database di beberapa paket memakai satu database tes yang sama dan akan saling menimpa bila paralel). Tes yang butuh database (sinkron transaksi, migrasi, tenancy, guard, isolasi tenant) **dilewati** kecuali `TEST_DB_DSN` diisi. Pakai Postgres sekali pakai agar data pengembangan tidak tersentuh:
 
 ```bash
 docker run -d --rm --name kasirgesit_test_db -e POSTGRES_PASSWORD=test -e POSTGRES_DB=kasirgesit_test -p 127.0.0.1:55433:5432 postgres:17-alpine
 cd backend
-TEST_DB_DSN="host=127.0.0.1 user=postgres password=test dbname=kasirgesit_test port=55433 sslmode=disable" go test ./...
+TEST_DB_DSN="host=127.0.0.1 user=postgres password=test dbname=kasirgesit_test port=55433 sslmode=disable" go test -p 1 ./...
 docker stop kasirgesit_test_db     # --rm menghapusnya otomatis
 ```
 Tes **menghapus dan membuat ulang tabel** di database itu. Karena itu tes menolak berjalan bila nama database pada `TEST_DB_DSN` tidak memuat kata `test`. **Jangan** arahkan ke database yang berisi data sungguhan.

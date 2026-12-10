@@ -58,7 +58,7 @@ Setelah `npx shadcn@latest add <komponen>`: perbaiki impor `cn` (lihat [CLAUDE.m
 | ≥ 1024px (`lg`) | Samping kiri tetap, 88px (ikon + label) | Header atas + konten |
 | < 1024px | Bar bawah tetap (target sentuh 48px, memperhitungkan safe-area) | Konten dengan padding bawah |
 
-Header: nama toko (dari `GET /api/store`, di-cache), peran + nama pengguna, badge **Online/Offline**, badge "N belum terkirim" (tahap 3, bila > 0) dan badge "N gagal dikirim" (tahap 4, `danger`, dengan ikon, bila > 0), tombol sinkron, tema, keluar (hanya ikon di HP). Navigasi: Kasir, Produk, Laporan, Pengaturan. Banner: peringatan "masuk tanpa internet" dan galat sinkron.
+Header: nama toko (dari `GET /api/store`, di-cache; tahap 7: **pemilih toko**, lihat bagian Multi-tenant), peran + nama pengguna, badge **Online/Offline**, badge "N belum terkirim" (tahap 3, bila > 0) dan badge "N gagal dikirim" (tahap 4, `danger`, dengan ikon, bila > 0), tombol sinkron, tema, keluar (hanya ikon di HP). Navigasi: Kasir, Produk, Laporan, Pengaturan. Banner: peringatan "masuk tanpa internet" dan galat sinkron.
 
 Aturan responsif:
 - Tabel di ≥768px, **daftar kartu** di HP. Tidak boleh ada scroll horizontal di 390px.
@@ -73,7 +73,10 @@ Aturan responsif:
 | `/` Kasir | [pages/Cashier.tsx](../../frontend/src/pages/Cashier.tsx) | semua | Tahap 3 |
 | `/pengaturan` | [pages/Settings.tsx](../../frontend/src/pages/Settings.tsx) | semua; profil toko hanya admin dan online | Tahap 3 |
 | `/produk` | [pages/Products.tsx](../../frontend/src/pages/Products.tsx) | semua; tambah/ubah/hapus, barang masuk, dan impor CSV hanya admin dan online | Ada (barang masuk + impor: tahap 5b) |
-| `/laporan` | [pages/Reports.tsx](../../frontend/src/pages/Reports.tsx) | admin (menu disembunyikan untuk kasir; rute mengarahkan ke `/`) | Tahap 5 |
+| `/laporan` | [pages/Reports.tsx](../../frontend/src/pages/Reports.tsx) | admin (menu disembunyikan untuk kasir; rute mengarahkan ke `/`); tahap 7: fitur `reports.sales`/`reports.stock` | Tahap 5 |
+| `/toko` | `pages/Stores.tsx` | owner | Tahap 7 (Direncanakan) |
+| `/pengguna` | `pages/Users.tsx` | owner | Tahap 7 (Direncanakan) |
+| `/platform` | `pages/platform/*` | platform admin (token terpisah, hanya online) | Tahap 7 (Direncanakan) |
 
 Gerbang rute ada di [App.tsx](../../frontend/src/App.tsx): tanpa `user` → `Login`; selainnya `SyncProvider` + `AppShell`.
 
@@ -194,3 +197,31 @@ Sumber aset: folder `Logo-KasirGesit/` (vektor, png, pwa; panduan di `BACA-SAYA.
 ## Laporan stok (tahap 5e)
 
 Di halaman Laporan ada dua tab berbentuk chip (**Penjualan**/**Stok**), tiga baris: (1) chip tab; (2) pintasan **Hari ini / 7 hari / Bulan ini** di kiri, sejajar dengan pemilih Dari, Sampai, dan tombol Muat di kanan (semua tinggi 40px, sejajar di dasar); (3) tombol **Cetak / simpan PDF** dan **Unduh Excel** rata kanan di bawahnya. **Di HP (< 640px):** chip tab membagi lebar sama rata; pintasan menjadi 3 kolom penuh; Dari dan Sampai berdampingan 2 kolom dengan tanggal singkat (mis. "10 Des 2026"); Muat selebar penuh; Cetak dan Unduh berdampingan 2 kolom (label "Cetak PDF"); filter status Stok membagi lebar sama dan kolom cari selebar penuh; halaman tidak boleh bergeser horizontal; judul halaman hanya untuk pembaca layar). Tab: **Penjualan** (isi di atas) dan **Stok** (komponen `StockReport`, chip bersama di `Chips`). Hanya admin, hanya online (data dari `GET /api/reports/stock`). Tab Stok memakai pemilih rentang Dari/Sampai dan pintasan yang sama (rentang hanya untuk kolom Terjual dan Masuk). Isi: kartu ringkas (Produk, Nilai persediaan menurut harga beli, Stok habis, Stok menipis); filter status **Semua / Habis / Menipis** (chip) dan kolom cari nama atau barcode; tabel Produk (nama dengan barcode dan kategori di bawahnya, Status, Stok, Min., Terjual, Masuk, Nilai; di HP dapat digeser horizontal) dengan **badge berkata** Habis (`danger`), Menipis (`warning`), Aman (`success`), selalu dengan ikon. Catatan di layar: "Stok adalah kondisi saat ini. Terjual dan Masuk dihitung pada rentang tanggal." Tombol **Cetak / simpan PDF** (tata letak A4 `.report-print`, memuat seluruh produk dalam filter aktif) dan **Unduh Excel** (`stok-TTTT-BB-HH_sd_TTTT-BB-HH.csv`, `;`, BOM, angka polos, kolom: Barcode, Nama, Kategori, Satuan, Stok, Stok minimum, Status, Harga beli, Harga jual, Nilai persediaan, Terjual, Masuk). Pembuat CSV: `lib/stockReportCsv.ts` (diuji).
+
+## Multi-tenant dan modul (tahap 7)
+
+Rancangan lengkap: [architecture.md](architecture.md#multi-tenant-dan-modul-tahap-7). Bagian ini hanya soal tampilan. **Status:** login, pemilih toko, dan penegakan fitur **Ada (7c)**; halaman owner (Toko, Pengguna) **Ada (7d)**; konsol platform **Ada (7e)**.
+
+### Login
+Tiga isian berurutan: **Kode usaha**, **Username**, **Sandi / PIN**. Kode usaha diisi otomatis dari `kg.tenantCode` (login terakhir) dan dikecilkan hurufnya. Pesan salah tetap satu kalimat untuk semua kemungkinan ("Kode usaha, nama pengguna, atau kata sandi salah. Periksa lalu coba masuk lagi."). Pesan tenant ditangguhkan: "Akun usaha Anda ditangguhkan. Hubungi Kasirgesit."
+
+### Pemilih toko (header)
+- Tampil **hanya bila pengguna punya lebih dari satu toko**. Berbentuk menu pilihan di tempat nama toko; satu toko = tetap teks biasa.
+- Hanya aktif saat online; offline tombolnya nonaktif (judul tombol: "Ganti toko butuh internet."). Berupa tombol ikon toko + nama toko yang membuka daftar (nama, alamat, tanda centang di toko aktif).
+- **Di HP (< 640px)** kontrol header (pemilih toko, badge, sinkron, tema, keluar) turun bersama ke baris kedua selebar penuh supaya nama toko tidak terpotong; pengguna satu toko tetap satu baris seperti semula.
+- Pindah toko dengan transaksi tertunda di toko lama: dialog konfirmasi tiga pilihan (Kirim dulu / Tetap pindah / Batal), lihat [offline-sync.md](offline-sync.md#ganti-toko). Setelah pindah, seluruh data layar dimuat dari database toko baru.
+
+### Penegakan fitur (modul)
+- `frontend/src/lib/features.ts`: katalog kunci (sama dengan backend) dan `hasFeature(key)`; fitur inti selalu `true`. Daftar aktif dari `kg.session` (diperbarui oleh login, `/api/me` saat sesi dimulai, dan tiap `syncNow`). `owner` diperlakukan sama dengan `admin` di UI (`isAdminRole`); label peran: Pemilik, Admin, Kasir.
+- Setiap item `NAV` (properti `show`, bukan lagi `adminOnly`) di [AppShell.tsx](../../frontend/src/components/pos/AppShell.tsx) dan rute di [App.tsx](../../frontend/src/App.tsx) boleh punya properti `feature` (selain `adminOnly`). Item yang fiturnya mati **tidak dirender**; rutenya mengarah ke `/`.
+- Di dalam halaman: tab **Stok** di Laporan (`reports.stock`), seluruh halaman Laporan (`reports.sales`), tombol **Barang masuk** (`inventory.restock`) dan **Impor CSV** (`inventory.import`) di Produk disembunyikan bila fiturnya mati.
+- Menyembunyikan hanyalah kenyamanan; server tetap menolak dengan `403`.
+
+### Halaman owner
+- **Toko** (`/toko`): daftar toko (nama, alamat, status Aktif/Nonaktif memakai kata + ikon), tambah, ubah, nonaktifkan. Menonaktifkan memakai dialog konfirmasi dengan `variant="destructive"`. Menampilkan "Toko 2 dari 3" bila ada batas.
+- **Pengguna** (`/pengguna`): daftar pengguna tenant, tambah/ubah (nama, username, peran admin/kasir, sandi/PIN, **akses toko** berupa kotak centang per toko), nonaktifkan. Keduanya dibuka dari kartu **Kelola usaha** di halaman Pengaturan (hanya terlihat oleh owner), bukan dari menu utama, supaya menu bawah di HP tetap empat item. Hanya online; tombol aksi nonaktif saat offline. Setelah toko berubah, sesi dimuat ulang (`refreshSession`) agar pemilih toko di header ikut berubah. Kode: `pages/Stores.tsx`, `pages/Users.tsx`.
+
+### Konsol platform (`/platform`)
+- Kode: `pages/Platform.tsx`, `lib/platformApi.ts`. `App.tsx` merender konsol di luar `AuthProvider` bila path diawali `/platform`. Rute: `/platform` (daftar) dan `/platform/usaha/:id` (detail). Untuk pengelola Kasirgesit; **tidak memakai Dexie dan tidak offline**. Token disimpan di `kg.platformToken` (terpisah dari `kg.token`), gerbang dan layar login sendiri.
+- Daftar tenant (kode, nama, jenis usaha, status, jumlah toko/pengguna), form **Buat tenant** (usaha, toko pertama, owner), halaman detail: ubah nama/status/batas, dan daftar **Modul** berupa sakelar per fitur (fitur inti tampil terkunci aktif). Jenis usaha `restaurant` tampil nonaktif dengan keterangan "Segera hadir".
+- Menangguhkan tenant memakai dialog konfirmasi `variant="destructive"` yang menyebut dampak ("Semua pengguna usaha ini tidak bisa masuk atau mengirim transaksi").

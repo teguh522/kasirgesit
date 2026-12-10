@@ -1,6 +1,4 @@
-import { db } from "@/db/db"
-
-const DEVICE_KEY = "device.code"
+const DEVICE_KEY = "kg.device"
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 function randomCode(): string {
@@ -8,12 +6,20 @@ function randomCode(): string {
   return Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join("")
 }
 
-/** Kode perangkat (awalan nomor struk, device_id saat sinkron). Dibuat sekali, saat pertama dibutuhkan. Panggil di dalam transaksi Dexie yang mencakup `meta`. */
+/** Kode perangkat bila sudah dibuat, atau null. Disimpan di localStorage agar bisa dipakai lintas database toko. */
+export function readDeviceCode(): string | null {
+  return localStorage.getItem(DEVICE_KEY)
+}
+
+/**
+ * Kode perangkat (awalan nomor struk, device_id saat sinkron). Dibuat sekali per perangkat, saat pertama dibutuhkan.
+ * Sengaja tidak menyentuh IndexedDB: aman dipanggil di dalam transaksi Dexie database toko mana pun.
+ */
 export async function ensureDeviceCode(): Promise<string> {
-  let code = (await db.meta.get(DEVICE_KEY))?.value
+  let code = readDeviceCode()
   if (!code) {
     code = randomCode()
-    await db.meta.put({ key: DEVICE_KEY, value: code })
+    localStorage.setItem(DEVICE_KEY, code)
   }
   return code
 }

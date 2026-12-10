@@ -1,15 +1,17 @@
 import { useEffect, useState, type FormEvent } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { CircleAlert, RefreshCw, RotateCcw } from "lucide-react"
+import { Link } from "react-router-dom"
+import { CircleAlert, RefreshCw, RotateCcw, Store, Users } from "lucide-react"
 import { toast } from "sonner"
 
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { db } from "@/db/db"
 import { api } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
+import { readDeviceCode } from "@/db/device"
 import { getPaper, setPaper, type Paper } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { useTheme, type Theme } from "@/hooks/useTheme"
@@ -40,12 +42,11 @@ function Choice<T extends string>({ label, value, options, onChange }: { label: 
 }
 
 export function Settings() {
-  const { user } = useAuth()
+  const { isAdmin, user } = useAuth()
   const { online, syncing, syncNow } = useSync()
-  const isAdmin = user?.role === "admin"
   const canEditStore = isAdmin && online
   const store = useLiveQuery(readStoreProfile, [], undefined)
-  const deviceCode = useLiveQuery(() => db.meta.get("device.code").then((r) => r?.value), [], undefined)
+  const deviceCode = readDeviceCode()
   const pending = useLiveQuery(() => db.sales.where("sync_status").equals("pending").count(), [], 0)
   const failedShifts = useLiveQuery(() => db.shifts.where("sync_status").equals("failed").toArray(), [], [])
   const failed = useLiveQuery(() => db.sales.where("sync_status").equals("failed").toArray(), [], [])
@@ -125,6 +126,25 @@ export function Settings() {
           </form>
         </CardContent>
       </Card>
+
+      {user?.role === "owner" && (
+        <Card className="shadow-card">
+          <CardHeader>
+            <CardTitle className="text-lg font-bold">Kelola usaha</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            <p className="text-sm text-muted-foreground">Tambah toko dan atur siapa yang boleh memakainya. Butuh internet.</p>
+            <div className="flex flex-wrap gap-2">
+              <Link to="/toko" className={buttonVariants({ variant: "secondary" })}>
+                <Store strokeWidth={1.75} /> Toko
+              </Link>
+              <Link to="/pengguna" className={buttonVariants({ variant: "secondary" })}>
+                <Users strokeWidth={1.75} /> Pengguna
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="shadow-card">
         <CardHeader>

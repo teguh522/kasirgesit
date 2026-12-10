@@ -1,4 +1,4 @@
-import { db, type User } from "@/db/db"
+import { deviceDb, type SessionInfo, type User } from "@/db/db"
 
 const ITERATIONS = 210_000
 const enc = new TextEncoder()
@@ -17,21 +17,36 @@ async function derive(secret: string, salt: Uint8Array, iterations: number): Pro
   return toHex(bits)
 }
 
+/** Kunci kredensial: kode usaha + username (huruf kecil), karena username hanya unik per usaha. */
+export function credentialKey(tenantCode: string, username: string): string {
+  return `${tenantCode.trim().toLowerCase()}|${username.trim().toLowerCase()}`
+}
+
 /** Simpan hash setelah login online berhasil, agar kasir bisa masuk saat internet mati. */
-export async function saveCredential(username: string, secret: string, user: User) {
+export async function saveCredential(tenantCode: string, username: string, secret: string, user: User, session: SessionInfo) {
   const salt = crypto.getRandomValues(new Uint8Array(16))
-  await db.credentials.put({
-    username,
+  await deviceDb.credentials.put({
+    key: credentialKey(tenantCode, username),
     salt: toHex(salt),
     hash: await derive(secret, salt, ITERATIONS),
     iterations: ITERATIONS,
     user,
+    session,
   })
 }
 
-export async function verifyCredential(username: string, secret: string): Promise<User | null> {
-  const c = await db.credentials.get(username)
+/** Perbarui sesi tersimpan (toko, fitur) tanpa menyentuh hash. */
+export async function updateCredentialSession(tenantCode: string, username: string, user: User, session: SessionInfo) {
+  await deviceDb.credentials.update(credentialKey(tenantCode, username), { user, session })
+}
+
+export async function verifyCredential(
+  tenantCode: string,
+  username: string,
+  secret: string,
+): Promise<{ user: User; session: SessionInfo } | null> {
+  const c = await deviceDb.credentials.get(credentialKey(tenantCode, username))
   if (!c) return null
   const hash = await derive(secret, fromHex(c.salt), c.iterations)
-  return hash === c.hash ? c.user : null
+  return hash === c.hash ? { user: c.user, session: c.session } : null
 }

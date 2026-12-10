@@ -45,7 +45,8 @@ pos/
 │  ├─ internal/
 │  │  ├─ config/              env + pemuat .env (PORT, DB_DSN, JWT_SECRET, ...)
 │  │  ├─ database/            koneksi GORM, AutoMigrate, seed toko+admin
-│  │  ├─ models/              struct GORM (Store, User, Product)
+│  │  ├─ models/              struct GORM (Store, User, Product, ...; tahap 7: Tenant, UserStore, TenantFeature, PlatformUser)
+│  │  ├─ features/            (tahap 7) katalog fitur/modul dan preset jenis usaha
 │  │  ├─ middleware/          Auth, RequireRole, CORS, Logging, Recover, Chain
 │  │  ├─ handlers/            auth, product, user, store
 │  │  ├─ web/                 frontend tertanam (go:embed dist) + penyaji SPA/cache/header keamanan
@@ -76,8 +77,38 @@ pos/
 
 Satu proses Go menyajikan API dan file frontend (tertanam) dari origin yang sama, di belakang nginx (HTTPS). Rincian, rilis, dan backup: [deployment.md](deployment.md).
 
+## Multi-tenant dan modul (tahap 7)
+
+Kasirgesit akan menjadi SaaS: banyak tenant (usaha), tiap tenant punya beberapa toko.
+
+```
+Platform (pengelola Kasirgesit) ── platform_users, konsol /platform
+  └─ Tenant: code, business_type, status, batas, fitur aktif
+       ├─ Users  (owner | admin | cashier) ── user_stores (akses toko)
+       └─ Stores (toko/cabang)
+            └─ products, sales, shifts, stock_movements, ... (tetap store_id)
+```
+
+- **Satu database bersama.** `tenant_id` hanya di tabel tingkat tenant; data operasional tetap `store_id` (global unik). Detail: [data-model.md](data-model.md#multi-tenant-tahap-7).
+- **Login:** kode usaha + username + sandi. Token membawa `tid`, `sid` (toko aktif), `role`, `aud`. `TenantGuard` memeriksa tenant dan toko setiap permintaan ([security.md](security.md#isolasi-tenant-tahap-7)).
+- **Peran:** `owner` (seluruh tenant), `admin` dan `cashier` (toko yang diizinkan). Platform admin terpisah dan tidak melihat data transaksi.
+- **Produk, stok, dan shift tetap per toko.** Katalog bersama antar cabang belum ada (lihat [roadmap.md](roadmap.md)).
+- **Data lokal di browser dipisah per toko** ([offline-sync.md](offline-sync.md#pemisahan-data-per-toko-tahap-7)).
+
+### Modul (fitur) per jenis usaha
+
+Pemilik platform menentukan fitur mana yang terbuka untuk tiap tenant. Aturannya:
+
+- **Katalog fitur ada di kode, bukan di database**: `backend/internal/features` (Go) dan `frontend/src/lib/features.ts` (TypeScript), dengan kunci yang sama. Tiap fitur: `key`, label Indonesia, keterangan, kelompok, dan `core`.
+- **Inti (`core`, selalu aktif, tidak tersimpan di database):** `pos.cashier`, `catalog.products`, `shift`, `settings`, `sync`.
+- **Modul (bisa dimatikan per tenant):** `inventory.restock` (barang masuk), `inventory.import` (impor CSV), `reports.sales` (laporan penjualan), `reports.stock` (laporan stok).
+- **Preset menurut `business_type`**, juga di kode: `retail` = keempat modul di atas; `restaurant` = kosong dan belum bisa dipilih. Saat tenant dibuat, `tenant_features` diisi dari preset; pemilik platform bisa menyalakan/mematikan modul per tenant di konsol.
+- **Penegakan:** backend memakai middleware `RequireFeature("kunci")` per route (`403` bila mati); frontend menyembunyikan menu, rute, tab, dan tombol lewat `hasFeature()`. Daftar fitur dikirim di login dan `GET /api/me` dan disimpan di perangkat untuk offline.
+- **Menambah modul baru (mis. restoran) tanpa menyentuh inti:** (1) daftarkan kunci di katalog Go dan TypeScript, (2) tambah tabel/handler dengan `RequireFeature`, (3) tambah halaman/menu dengan properti `feature`, (4) masukkan ke preset jenis usaha yang berhak. Modul restoran dan void/opname memakai jalan ini.
+- Ruang lingkup tahap 7: hanya `retail`. Modul restoran **tidak** dibangun; hanya jalurnya yang disiapkan.
+
 ## Batasan MVP (disengaja)
 
-- Satu toko (`store_id = 1`), tetapi semua tabel dan query sudah memakai `store_id`.
+- Sampai tahap 6: satu toko (`store_id = 1`), tetapi semua tabel dan query sudah memakai `store_id`. Sejak tahap 7: banyak tenant dan toko seperti dijelaskan di atas.
 - Perubahan produk dan profil toko hanya online. Penjualan offline sudah ditulis lokal (tahap 3); transaksi dikirim ke server lewat outbox (tahap 4, selesai).
 - Satu proses server, rate limit login disimpan di memori proses.

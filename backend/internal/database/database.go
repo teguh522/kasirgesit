@@ -1,7 +1,6 @@
 package database
 
 import (
-	"errors"
 	"log"
 
 	"golang.org/x/crypto/bcrypt"
@@ -11,8 +10,6 @@ import (
 	"kasirgesit/internal/config"
 	"kasirgesit/internal/models"
 )
-
-const DefaultStoreID uint = 1
 
 func Connect(cfg *config.Config) (*gorm.DB, error) {
 	db, err := gorm.Open(postgres.Open(cfg.DatabaseDSN), &gorm.Config{TranslateError: true})
@@ -32,7 +29,8 @@ func Connect(cfg *config.Config) (*gorm.DB, error) {
 // Dipakai Migrate dan tes agar daftarnya tidak pernah berbeda.
 func Models() []any {
 	return []any{
-		&models.Store{}, &models.User{}, &models.Product{},
+		&models.Tenant{}, &models.PlatformUser{},
+		&models.Store{}, &models.User{}, &models.UserStore{}, &models.TenantFeature{}, &models.Product{},
 		&models.Sale{}, &models.SaleItem{}, &models.Payment{}, &models.StockMovement{}, &models.Shift{},
 	}
 }
@@ -42,39 +40,28 @@ func Migrate(db *gorm.DB) error {
 	return db.AutoMigrate(Models()...)
 }
 
-// seed membuat toko default dan akun admin pertama bila belum ada.
+// seed membuat platform admin pertama bila PLATFORM_ADMIN_PASSWORD diisi dan belum ada platform admin.
+// Tenant dan toko tidak lagi dibuat dari environment (tahap 7); gunakan konsol platform.
 func seed(db *gorm.DB, cfg *config.Config) error {
-	var stores int64
-	if err := db.Model(&models.Store{}).Where("id = ?", DefaultStoreID).Count(&stores).Error; err != nil {
+	var n int64
+	if err := db.Model(&models.PlatformUser{}).Count(&n).Error; err != nil {
 		return err
 	}
-	if stores == 0 {
-		if err := db.Create(&models.Store{ID: DefaultStoreID, Name: cfg.StoreName}).Error; err != nil {
-			return err
-		}
-	}
-
-	var count int64
-	if err := db.Model(&models.User{}).Where("store_id = ? AND role = ?", DefaultStoreID, models.RoleAdmin).Count(&count).Error; err != nil {
-		return err
-	}
-	if count > 0 {
+	if n > 0 {
 		return nil
 	}
-	if len(cfg.AdminPassword) < 8 {
-		return errors.New("belum ada admin: isi ADMIN_PASSWORD (minimal 8 karakter) untuk membuat admin pertama")
+	if cfg.PlatformAdminPassword == "" {
+		log.Print("peringatan: belum ada platform admin; isi PLATFORM_ADMIN_PASSWORD (minimal 12 karakter) untuk membuatnya")
+		return nil
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(cfg.AdminPassword), bcrypt.DefaultCost)
+	hash, err := bcrypt.GenerateFromPassword([]byte(cfg.PlatformAdminPassword), bcrypt.DefaultCost)
 	if err != nil {
 		return err
 	}
-	admin := models.User{
-		StoreID: DefaultStoreID, Username: cfg.AdminUsername, Name: "Admin",
-		Role: models.RoleAdmin, PasswordHash: string(hash), Active: true,
-	}
-	if err := db.Create(&admin).Error; err != nil {
+	pu := models.PlatformUser{Username: cfg.PlatformAdminUsername, Name: "Platform Admin", PasswordHash: string(hash), Active: true}
+	if err := db.Create(&pu).Error; err != nil {
 		return err
 	}
-	log.Printf("admin pertama dibuat: %s", admin.Username)
+	log.Printf("platform admin pertama dibuat: %s", pu.Username)
 	return nil
 }

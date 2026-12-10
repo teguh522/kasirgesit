@@ -10,10 +10,10 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
-	"kasirgesit/internal/database"
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/middleware"
 	"kasirgesit/internal/models"
+	"kasirgesit/internal/tenancy"
 )
 
 const tokenTTL = 12 * time.Hour
@@ -34,13 +34,61 @@ func NewAuth(db *gorm.DB, secret []byte) *Auth {
 }
 
 type loginRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"` // password admin atau PIN kasir
+	TenantCode string `json:"tenant_code"`
+	Username   string `json:"username"`
+	Password   string `json:"password"` // password admin/owner atau PIN kasir
 }
 
-type loginResponse struct {
-	Token string      `json:"token"`
-	User  models.User `json:"user"`
+// storeBrief = ringkasan toko yang boleh diakses pengguna.
+type storeBrief struct {
+	ID      uint   `json:"id"`
+	Name    string `json:"name"`
+	Address string `json:"address"`
+}
+
+type tenantBrief struct {
+	ID           uint   `json:"id"`
+	Code         string `json:"code"`
+	Name         string `json:"name"`
+	BusinessType string `json:"business_type"`
+}
+
+// sessionResponse dipakai login dan GET /api/me (login menambah token).
+type sessionResponse struct {
+	Token         string       `json:"token,omitempty"`
+	User          models.User  `json:"user"`
+	Tenant        tenantBrief  `json:"tenant"`
+	Stores        []storeBrief `json:"stores"`
+	ActiveStoreID uint         `json:"active_store_id"`
+	Features      []string     `json:"features"`
+}
+
+// buildSession menyusun jawaban sesi untuk pengguna dan toko aktif. ok=false bila pengguna
+// tidak punya akses ke toko aktif yang diminta (storeID 0 = pilih toko pertama).
+func (a *Auth) buildSession(u *models.User, t *models.Tenant, storeID uint) (*sessionResponse, bool, error) {
+	stores, err := tenancy.StoresFor(a.DB, u)
+	if err != nil {
+		return nil, false, err
+	}
+	brief := make([]storeBrief, 0, len(stores))
+	active := uint(0)
+	for _, s := range stores {
+		brief = append(brief, storeBrief{ID: s.ID, Name: s.Name, Address: s.Address})
+		if s.ID == storeID || (storeID == 0 && active == 0) {
+			active = s.ID
+		}
+	}
+	if active == 0 {
+		return nil, false, nil
+	}
+	feats, err := tenancy.Features(a.DB, t.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	return &sessionResponse{
+		User: *u, Tenant: tenantBrief{ID: t.ID, Code: t.Code, Name: t.Name, BusinessType: t.BusinessType},
+		Stores: brief, ActiveStoreID: active, Features: feats,
+	}, true, nil
 }
 
 func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
@@ -49,50 +97,148 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Username = strings.ToLower(strings.TrimSpace(req.Username))
-	key := req.Username + "|" + clientIP(r, a.TrustProxy)
+	req.TenantCode = strings.ToLower(strings.TrimSpace(req.TenantCode))
+	if req.TenantCode == "" {
+		httpx.Error(w, http.StatusBadRequest, "Isi kode usaha Anda.")
+		return
+	}
+	key := req.TenantCode + "|" + req.Username + "|" + clientIP(r, a.TrustProxy)
 	if !a.limiter.allow(key) {
 		httpx.Error(w, http.StatusTooManyRequests, "Terlalu banyak percobaan masuk. Tunggu 1 menit lalu coba lagi.")
 		return
 	}
 
+	// Kode usaha tidak dikenal, pengguna tidak ada, dan sandi salah memberi pesan dan waktu yang sama.
+	var t models.Tenant
 	var u models.User
-	err := a.DB.Where("store_id = ? AND username = ? AND active = ?", database.DefaultStoreID, req.Username, true).First(&u).Error
+	terr := a.DB.Where("code = ?", req.TenantCode).First(&t).Error
+	uerr := gorm.ErrRecordNotFound
+	if terr == nil {
+		uerr = a.DB.Where("tenant_id = ? AND username = ? AND active = ?", t.ID, req.Username, true).First(&u).Error
+	}
 	hash := dummyHash
-	if err == nil {
+	if uerr == nil {
 		hash = []byte(u.PasswordHash)
 	}
-	if bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) != nil || err != nil {
+	if bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) != nil || uerr != nil {
 		a.limiter.fail(key)
-		httpx.Error(w, http.StatusUnauthorized, "Nama pengguna atau kata sandi salah. Periksa lalu coba lagi.")
+		httpx.Error(w, http.StatusUnauthorized, "Kode usaha, nama pengguna, atau kata sandi salah. Periksa lalu coba masuk lagi.")
 		return
 	}
 	a.limiter.reset(key)
 
-	claims := middleware.Claims{
-		StoreID: u.StoreID,
-		Role:    u.Role,
-		RegisteredClaims: jwt.RegisteredClaims{
-			Subject:   u.ID,
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(tokenTTL)),
-		},
+	if t.Status != models.TenantActive {
+		httpx.Error(w, http.StatusForbidden, "Akun usaha Anda ditangguhkan. Hubungi Kasirgesit.")
+		return
 	}
-	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(a.Secret)
+	sess, ok, err := a.buildSession(&u, &t, 0)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "Gagal membuat sesi. Coba lagi.")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, loginResponse{Token: token, User: u})
+	if !ok {
+		httpx.Error(w, http.StatusForbidden, "Akun Anda belum punya toko aktif. Hubungi pemilik usaha.")
+		return
+	}
+	token, err := a.issueToken(&u, sess.ActiveStoreID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "Gagal membuat sesi. Coba lagi.")
+		return
+	}
+	sess.Token = token
+	httpx.JSON(w, http.StatusOK, sess)
 }
 
-func (a *Auth) Me(w http.ResponseWriter, r *http.Request) {
+func (a *Auth) issueToken(u *models.User, storeID uint) (string, error) {
+	claims := middleware.Claims{
+		TenantID: u.TenantID,
+		StoreID:  storeID,
+		Role:     u.Role,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   u.ID,
+			Audience:  jwt.ClaimStrings{middleware.AudTenant},
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(tokenTTL)),
+		},
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(a.Secret)
+}
+
+type switchStoreRequest struct {
+	StoreID uint `json:"store_id"`
+}
+
+// SwitchStore menerbitkan token baru untuk toko lain yang boleh diakses pengguna. Dipasang tanpa
+// TenantGuard supaya pengguna yang tokonya baru dinonaktifkan tetap bisa pindah; status tenant diperiksa di sini.
+func (a *Auth) SwitchStore(w http.ResponseWriter, r *http.Request) {
 	c, _ := middleware.FromContext(r.Context())
+	var req switchStoreRequest
+	if !httpx.Decode(w, r, &req) {
+		return
+	}
 	var u models.User
-	if err := a.DB.Where("id = ? AND active = ?", c.Subject, true).First(&u).Error; err != nil {
+	var t models.Tenant
+	if err := a.DB.Where("id = ? AND tenant_id = ? AND active = ?", c.Subject, c.TenantID, true).First(&u).Error; err != nil {
 		httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
 		return
 	}
-	httpx.JSON(w, http.StatusOK, u)
+	if err := a.DB.First(&t, c.TenantID).Error; err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
+		return
+	}
+	if t.Status != models.TenantActive {
+		httpx.Error(w, http.StatusForbidden, "Akun usaha Anda ditangguhkan. Hubungi Kasirgesit.")
+		return
+	}
+	var n int64
+	if err := a.DB.Model(&models.Store{}).Where("id = ? AND tenant_id = ?", req.StoreID, c.TenantID).Count(&n).Error; err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "Gagal berpindah toko. Coba lagi.")
+		return
+	}
+	if n == 0 {
+		httpx.Error(w, http.StatusNotFound, "Toko tidak ditemukan.")
+		return
+	}
+	sess, ok, err := a.buildSession(&u, &t, req.StoreID)
+	switch {
+	case err != nil:
+		httpx.Error(w, http.StatusInternalServerError, "Gagal berpindah toko. Coba lagi.")
+		return
+	case !ok || sess.ActiveStoreID != req.StoreID:
+		httpx.Error(w, http.StatusForbidden, "Anda tidak punya akses ke toko ini atau toko sedang tidak aktif.")
+		return
+	}
+	token, err := a.issueToken(&u, sess.ActiveStoreID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "Gagal berpindah toko. Coba lagi.")
+		return
+	}
+	sess.Token = token
+	httpx.JSON(w, http.StatusOK, sess)
+}
+
+// Me mengembalikan sesi terkini (pengguna, tenant, toko, fitur) tanpa token baru.
+func (a *Auth) Me(w http.ResponseWriter, r *http.Request) {
+	c, _ := middleware.FromContext(r.Context())
+	var u models.User
+	if err := a.DB.Where("id = ? AND tenant_id = ? AND active = ?", c.Subject, c.TenantID, true).First(&u).Error; err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
+		return
+	}
+	var t models.Tenant
+	if err := a.DB.First(&t, c.TenantID).Error; err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
+		return
+	}
+	sess, ok, err := a.buildSession(&u, &t, c.StoreID)
+	switch {
+	case err != nil:
+		httpx.Error(w, http.StatusInternalServerError, "Gagal memuat sesi. Coba lagi.")
+	case !ok || sess.ActiveStoreID != c.StoreID:
+		httpx.Error(w, http.StatusForbidden, "Anda tidak lagi punya akses ke toko ini. Masuk lagi untuk memilih toko.")
+	default:
+		httpx.JSON(w, http.StatusOK, sess)
+	}
 }
 
 // clientIP: secara bawaan hanya RemoteAddr (X-Forwarded-For bisa dipalsukan klien). Bila trustProxy,

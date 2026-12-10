@@ -12,6 +12,7 @@ import (
 
 	"kasirgesit/internal/config"
 	"kasirgesit/internal/database"
+	"kasirgesit/internal/features"
 	"kasirgesit/internal/handlers"
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/middleware"
@@ -44,10 +45,20 @@ func main() {
 	store := &handlers.Store{DB: db}
 	syncH := &handlers.Sync{DB: db}
 	reportH := &handlers.Report{DB: db}
+	storesH := &handlers.Stores{DB: db}
+	platform := handlers.NewPlatform(db, []byte(cfg.JWTSecret))
+	platform.TrustProxy = cfg.TrustProxy
 
+	// Tenant guard di-cache 30 detik: penangguhan tenant dan perubahan fitur berlaku paling lambat selama itu.
+	guard := middleware.NewTenantGuard(db, 30*time.Second)
+	platform.OnChange = guard.Invalidate
+	platformAuth := middleware.PlatformAuth([]byte(cfg.JWTSecret), db)
 	authed := middleware.Auth([]byte(cfg.JWTSecret))
-	admin := middleware.RequireRole(models.RoleAdmin)
-	staff := middleware.RequireRole(models.RoleAdmin, models.RoleCashier)
+	tenant := guard.Middleware
+	owner := middleware.RequireRole(models.RoleOwner)
+	admin := middleware.RequireRole(models.RoleOwner, models.RoleAdmin)
+	staff := middleware.RequireRole(models.RoleOwner, models.RoleAdmin, models.RoleCashier)
+	feature := middleware.RequireFeature
 
 	mux := http.NewServeMux()
 	handle := func(pattern string, h http.HandlerFunc, mws ...middleware.Func) {
@@ -64,27 +75,40 @@ func main() {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	handle("POST /api/auth/login", auth.Login)
-	handle("GET /api/me", auth.Me, authed)
+	handle("POST /api/auth/switch-store", auth.SwitchStore, authed)
+	handle("GET /api/me", auth.Me, authed, tenant)
 
-	handle("GET /api/store", store.Get, authed, staff)
-	handle("PUT /api/store", store.Update, authed, admin)
+	handle("GET /api/store", store.Get, authed, tenant, staff)
+	handle("PUT /api/store", store.Update, authed, tenant, admin)
 
-	handle("GET /api/products", products.List, authed, staff)
-	handle("GET /api/products/{id}", products.Get, authed, staff)
-	handle("POST /api/products", products.Create, authed, admin)
-	handle("PUT /api/products/{id}", products.Update, authed, admin)
-	handle("DELETE /api/products/{id}", products.Delete, authed, admin)
-	handle("POST /api/products/{id}/restock", products.Restock, authed, admin)
-	handle("POST /api/products/import", products.Import, authed, admin)
+	handle("GET /api/products", products.List, authed, tenant, staff)
+	handle("GET /api/products/{id}", products.Get, authed, tenant, staff)
+	handle("POST /api/products", products.Create, authed, tenant, admin)
+	handle("PUT /api/products/{id}", products.Update, authed, tenant, admin)
+	handle("DELETE /api/products/{id}", products.Delete, authed, tenant, admin)
+	handle("POST /api/products/{id}/restock", products.Restock, authed, tenant, admin, feature(features.InventoryRestock))
+	handle("POST /api/products/import", products.Import, authed, tenant, admin, feature(features.InventoryImport))
 
-	handle("POST /api/sync/transactions", syncH.Transactions, authed, staff)
-	handle("POST /api/sync/shifts", syncH.Shifts, authed, staff)
-	handle("GET /api/reports/daily", reportH.Daily, authed, admin)
-	handle("GET /api/reports/stock", reportH.Stock, authed, admin)
+	handle("POST /api/sync/transactions", syncH.Transactions, authed, tenant, staff)
+	handle("POST /api/sync/shifts", syncH.Shifts, authed, tenant, staff)
+	handle("GET /api/reports/daily", reportH.Daily, authed, tenant, admin, feature(features.ReportsSales))
+	handle("GET /api/reports/stock", reportH.Stock, authed, tenant, admin, feature(features.ReportsStock))
 
-	handle("GET /api/users", users.List, authed, admin)
-	handle("POST /api/users", users.Create, authed, admin)
-	handle("PUT /api/users/{id}", users.Update, authed, admin)
+	handle("GET /api/users", users.List, authed, tenant, owner)
+	handle("POST /api/users", users.Create, authed, tenant, owner)
+	handle("PUT /api/users/{id}", users.Update, authed, tenant, owner)
+
+	handle("GET /api/stores", storesH.List, authed, tenant, owner)
+	handle("POST /api/stores", storesH.Create, authed, tenant, owner)
+	handle("PUT /api/stores/{id}", storesH.Update, authed, tenant, owner)
+
+	handle("POST /api/platform/auth/login", platform.Login)
+	handle("GET /api/platform/features", platform.Features, platformAuth)
+	handle("GET /api/platform/tenants", platform.ListTenants, platformAuth)
+	handle("POST /api/platform/tenants", platform.CreateTenant, platformAuth)
+	handle("GET /api/platform/tenants/{id}", platform.GetTenant, platformAuth)
+	handle("PUT /api/platform/tenants/{id}", platform.UpdateTenant, platformAuth)
+	handle("PUT /api/platform/tenants/{id}/features", platform.SetTenantFeatures, platformAuth)
 
 	// Rute API yang tidak ada (atau metode salah) = JSON 404; jalur lain dilayani frontend tertanam.
 	handle("/api/", func(w http.ResponseWriter, r *http.Request) {

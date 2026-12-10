@@ -71,15 +71,19 @@ func newEnv(t *testing.T) *env {
 			t.Fatal(err)
 		}
 	}
-	must(db.Create(&models.Store{ID: 1, Name: "Toko A"}).Error)
-	must(db.Create(&models.Store{ID: 2, Name: "Toko B"}).Error)
+	// Tenant i memiliki toko i, supaya store_id di token sekaligus menentukan tenant (lihat token()).
+	must(db.Create(&models.Tenant{ID: 1, Code: "usaha-a", Name: "Usaha A", BusinessType: "retail", Status: models.TenantActive}).Error)
+	must(db.Create(&models.Tenant{ID: 2, Code: "usaha-b", Name: "Usaha B", BusinessType: "retail", Status: models.TenantActive}).Error)
+	must(db.Create(&models.Store{ID: 1, TenantID: 1, Active: true, Name: "Toko A"}).Error)
+	must(db.Create(&models.Store{ID: 2, TenantID: 2, Active: true, Name: "Toko B"}).Error)
 	for _, u := range []models.User{
-		{ID: e.admin, StoreID: 1, Username: "admin", Name: "Admin", Role: models.RoleAdmin, PasswordHash: "x", Active: true},
-		{ID: e.cashier, StoreID: 1, Username: "sari", Name: "Sari", Role: models.RoleCashier, PasswordHash: "x", Active: true},
-		{ID: e.cashier2, StoreID: 1, Username: "budi", Name: "Budi", Role: models.RoleCashier, PasswordHash: "x", Active: true},
-		{ID: e.inactive, StoreID: 1, Username: "lama", Name: "Lama", Role: models.RoleCashier, PasswordHash: "x", Active: true},
+		{ID: e.admin, TenantID: 1, Username: "admin", Name: "Admin", Role: models.RoleAdmin, PasswordHash: "x", Active: true},
+		{ID: e.cashier, TenantID: 1, Username: "sari", Name: "Sari", Role: models.RoleCashier, PasswordHash: "x", Active: true},
+		{ID: e.cashier2, TenantID: 1, Username: "budi", Name: "Budi", Role: models.RoleCashier, PasswordHash: "x", Active: true},
+		{ID: e.inactive, TenantID: 1, Username: "lama", Name: "Lama", Role: models.RoleCashier, PasswordHash: "x", Active: true},
 	} {
 		must(db.Create(&u).Error)
+		must(db.Create(&models.UserStore{UserID: u.ID, StoreID: 1}).Error)
 	}
 	must(db.Model(&models.User{}).Where("id = ?", e.inactive).Update("active", false).Error)
 	for _, p := range []models.Product{
@@ -93,14 +97,17 @@ func newEnv(t *testing.T) *env {
 	must(db.Delete(&models.Product{}, "id = ?", e.deleted).Error)
 
 	e.handler = middleware.Chain(http.HandlerFunc((&Sync{DB: db}).Transactions),
-		middleware.Auth(secret), middleware.RequireRole(models.RoleAdmin, models.RoleCashier))
+		middleware.Auth(secret), middleware.RequireRole(models.RoleOwner, models.RoleAdmin, models.RoleCashier))
 	return e
 }
 
 func (e *env) token(userID, role string, store uint) string {
 	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, middleware.Claims{
-		StoreID: store, Role: role,
-		RegisteredClaims: jwt.RegisteredClaims{Subject: userID, ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))},
+		TenantID: store, StoreID: store, Role: role,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject: userID, Audience: jwt.ClaimStrings{middleware.AudTenant},
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		},
 	}).SignedString(secret)
 	if err != nil {
 		e.t.Fatal(err)
@@ -363,7 +370,8 @@ func TestSync_ReceiptNumberCollisionRejected(t *testing.T) {
 func TestSync_SameReceiptNumberAllowedInAnotherStore(t *testing.T) {
 	e := newEnv(t)
 	otherUser := uuid.NewString()
-	e.db.Create(&models.User{ID: otherUser, StoreID: 2, Username: "z", Name: "Z", Role: models.RoleCashier, PasswordHash: "x", Active: true})
+	e.db.Create(&models.User{ID: otherUser, TenantID: 2, Username: "z", Name: "Z", Role: models.RoleCashier, PasswordHash: "x", Active: true})
+	e.db.Create(&models.UserStore{UserID: otherUser, StoreID: 2})
 	_, out, _ := e.post(e.token(e.cashier, models.RoleCashier, 1), e.req(e.sale("UABY-20261210-0001", e.cashier)))
 	want(t, out.Results[0], statusCreated)
 
@@ -378,7 +386,8 @@ func TestSync_SameReceiptNumberAllowedInAnotherStore(t *testing.T) {
 func TestSync_SaleIDOfAnotherStoreIsNotDuplicate(t *testing.T) {
 	e := newEnv(t)
 	otherUser := uuid.NewString()
-	e.db.Create(&models.User{ID: otherUser, StoreID: 2, Username: "z", Name: "Z", Role: models.RoleCashier, PasswordHash: "x", Active: true})
+	e.db.Create(&models.User{ID: otherUser, TenantID: 2, Username: "z", Name: "Z", Role: models.RoleCashier, PasswordHash: "x", Active: true})
+	e.db.Create(&models.UserStore{UserID: otherUser, StoreID: 2})
 	s := e.sale("UABY-20261210-0001", e.cashier)
 	_, out, _ := e.post(e.token(e.cashier, models.RoleCashier, 1), e.req(s))
 	want(t, out.Results[0], statusCreated)

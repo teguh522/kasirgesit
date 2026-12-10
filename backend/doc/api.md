@@ -7,7 +7,7 @@ Kode sumber: [backend/cmd/server/main.go](../cmd/server/main.go) (routing), [bac
 
 **Autentikasi:** header `Authorization: Bearer <token>` (JWT dari login). Tanpa/invalid → `401`.
 
-**Peran:** `admin`, `cashier`. Peran tidak cukup → `403`.
+**Peran:** `owner` (tahap 7), `admin`, `cashier`. Peran tidak cukup → `403`. Di tabel dan keterangan endpoint, `admin` berarti **owner dan admin** kecuali ditulis lain (owner mencakup semua hak admin). **Fitur:** endpoint bertanda *fitur* hanya bisa dipakai bila modul itu aktif untuk tenant; bila tidak → `403` `{"error":"Fitur ini belum aktif untuk usaha Anda. Hubungi Kasirgesit."}` ([security.md](security.md#isolasi-tenant-tahap-7)). Tenant ditangguhkan → `403` pada semua endpoint tenant.
 
 **Format error** (selalu pesan Indonesia, menyebut masalah dan jalan keluar):
 
@@ -27,7 +27,7 @@ Kode sumber: [backend/cmd/server/main.go](../cmd/server/main.go) (routing), [bac
 | 500 | Gangguan server |
 
 Body dibatasi 1 MiB dan **menolak field yang tidak dikenal** (`DisallowUnknownFields`).
-Semua data dibatasi ke `store_id` dari token; klien tidak pernah mengirim `store_id`.
+Semua data dibatasi ke `store_id` (toko aktif) dari token; klien tidak pernah mengirim `store_id` atau `tenant_id` (kecuali `store_id` pada `switch-store` dan `store_ids` pada pengelolaan pengguna, yang selalu divalidasi terhadap tenant di token).
 
 ## Ringkasan endpoint
 
@@ -43,15 +43,26 @@ Semua data dibatasi ke `store_id` dari token; klien tidak pernah mengirim `store
 | POST | `/api/products` | admin | Ada |
 | PUT | `/api/products/{id}` | admin | Ada |
 | DELETE | `/api/products/{id}` | admin | Ada |
-| GET | `/api/users` | admin | Ada |
-| POST | `/api/users` | admin | Ada |
-| PUT | `/api/users/{id}` | admin | Ada |
+| GET | `/api/users` | admin (tahap 7: owner) | Ada |
+| POST | `/api/users` | admin (tahap 7: owner) | Ada |
+| PUT | `/api/users/{id}` | admin (tahap 7: owner) | Ada |
 | POST | `/api/sync/transactions` | admin, cashier | Ada (tahap 4) |
 | POST | `/api/sync/shifts` | admin, cashier | Ada (tahap 5) |
-| GET | `/api/reports/daily` | admin | Ada (tahap 5; rentang tanggal: tahap 5d) |
-| GET | `/api/reports/stock` | admin | Ada (tahap 5e) |
-| POST | `/api/products/{id}/restock` | admin | Ada (tahap 5b) |
-| POST | `/api/products/import` | admin | Ada (tahap 5b) |
+| GET | `/api/reports/daily` | admin; fitur `reports.sales` | Ada (tahap 5; rentang tanggal: tahap 5d); fitur: Ada (7a) |
+| GET | `/api/reports/stock` | admin; fitur `reports.stock` | Ada (tahap 5e); fitur: Ada (7a) |
+| POST | `/api/products/{id}/restock` | admin; fitur `inventory.restock` | Ada (tahap 5b); fitur: Ada (7a) |
+| POST | `/api/products/import` | admin; fitur `inventory.import` | Ada (tahap 5b); fitur: Ada (7a) |
+| POST | `/api/auth/switch-store` | login | Ada (dikerjakan bersama 7c) |
+| GET | `/api/stores` | owner | Ada |
+| POST | `/api/stores` | owner | Ada |
+| PUT | `/api/stores/{id}` | owner | Ada |
+| POST | `/api/platform/auth/login` | publik | Ada |
+| GET | `/api/platform/features` | platform | Ada |
+| GET | `/api/platform/tenants` | platform | Ada |
+| POST | `/api/platform/tenants` | platform | Ada |
+| GET | `/api/platform/tenants/{id}` | platform | Ada |
+| PUT | `/api/platform/tenants/{id}` | platform | Ada |
+| PUT | `/api/platform/tenants/{id}/features` | platform | Ada |
 
 ## Detail
 
@@ -62,12 +73,30 @@ Semua data dibatasi ke `store_id` dari token; klien tidak pernah mengirim `store
 `/api/*` yang tidak ada (atau metode HTTP yang tidak didukung): `404 {"error":"Alamat API tidak ditemukan."}`. Jalur lain dilayani frontend tertanam (lihat [deployment.md](deployment.md)).
 
 ### POST /api/auth/login
-Request: `{"username": "sari", "password": "1234"}` (password admin atau PIN kasir). Username tidak peka huruf besar.
-Response `200`: `{"token": "<jwt>", "user": {id, store_id, username, name, role, active, created_at, updated_at}}`.
-Error: `401` salah kredensial (pesan sama untuk user tidak ada dan sandi salah), `429` setelah 5 gagal per menit per username+IP.
+**Tahap 7a (Ada):** Request: `{"tenant_code": "hasnamart", "username": "sari", "password": "1234"}` (password admin/owner atau PIN kasir). `tenant_code` dan `username` tidak peka huruf besar. Kode usaha tidak dikirim lagi oleh klien lama; permintaan tanpa `tenant_code` ditolak `400` ("Isi kode usaha Anda.").
+
+Response `200` (bentuk yang sama dengan `GET /api/me`, ditambah `token`):
+```json
+{
+  "token": "<jwt>",
+  "user": {"id": "uuid", "tenant_id": 1, "username": "sari", "name": "Sari", "role": "cashier", "active": true},
+  "tenant": {"id": 1, "code": "hasnamart", "name": "Hasna Mart", "business_type": "retail"},
+  "stores": [{"id": 1, "name": "Hasna Mart", "address": "..."}],
+  "active_store_id": 1,
+  "features": ["inventory.restock", "inventory.import", "reports.sales", "reports.stock"]
+}
+```
+- `stores`: toko yang boleh diakses pengguna (owner: semua toko aktif tenant). `active_store_id`: toko di token. Login selalu memilih toko pertama menurut `id`; klien yang mengingat toko terakhir per perangkat memanggil `switch-store` sesudah login (7c).
+- `features`: fitur **modul** yang aktif (fitur inti tidak dicantumkan karena selalu aktif).
+- Error: `401` salah kredensial atau kode usaha tidak dikenal (**pesan sama**), `403` tenant ditangguhkan atau pengguna tidak punya toko aktif, `429` setelah 5 gagal per menit per tenant+username+IP.
+
+Sebelum tahap 7: request `{"username","password"}`, response `{"token","user":{id,store_id,...}}`.
+
+### POST /api/auth/switch-store (tahap 7c: Ada)
+Body: `{"store_id": 2}`. Memeriksa bahwa toko aktif dan boleh diakses pengguna, lalu menerbitkan token baru. Response `200`: sama dengan login (token baru dan `active_store_id`). `403` toko tidak boleh diakses atau nonaktif; `404` toko tidak ada di tenant ini.
 
 ### GET /api/me
-Mengembalikan user dari token. `401` bila user nonaktif/tidak ada.
+Mengembalikan pengguna dari token. Tahap 7a (Ada): response berbentuk sama dengan login tanpa `token` (`user`, `tenant`, `stores`, `active_store_id`, `features`), sehingga klien memperbarui fitur dan daftar toko tanpa login ulang; disimpan di Dexie untuk dipakai offline. `401` bila user nonaktif/tidak ada.
 
 ### GET /api/store
 `{id, name, address, footer, created_at, updated_at}`. Dipakai untuk nama toko di header (dan struk di tahap 3).
@@ -132,14 +161,48 @@ Response `200`: `{"created": 12, "updated": 3}`.
 Response `422` bila ada baris tidak valid: `{"error": "Ada 2 baris yang perlu diperbaiki. Tidak ada produk yang diimpor.", "rows": [{"row": 4, "error": "Harga jual tidak boleh minus."}]}`. `row` adalah urutan baris data di file (1 = baris data pertama setelah judul kolom). Hanya 50 galat pertama dikirim. `400` bila `rows` kosong atau lebih dari 1000.
 Stok awal produk baru **tidak** menulis kartu stok (sama dengan `POST /api/products`).
 
-### GET /api/users (admin)
-Array user toko, urut nama. `password_hash` tidak pernah dikirim.
+### GET /api/users (admin; tahap 7: owner)
+Array user toko, urut nama. `password_hash` tidak pernah dikirim. **Tahap 7a (Ada):** hanya `owner`; array **seluruh pengguna tenant**. Setiap pengguna memuat `store_ids` (toko yang boleh diakses; array kosong untuk `owner` karena otomatis semua toko). **Ada (7b).**
 
-### POST /api/users (admin) → 201
-Body: `username`*, `name`*, `role`* (`admin`|`cashier`), `password`*. Sandi admin minimal 8 karakter, PIN kasir minimal 4.
+### POST /api/users (admin; tahap 7: owner) → 201
+Body: `username`*, `name`*, `role`* (`admin`|`cashier`), `password`*. Sandi admin/owner minimal 8 karakter, PIN kasir minimal 4. **Tahap 7:** hanya `owner` yang boleh; `role` boleh `admin`|`cashier` (`owner` ditolak `422`; owner tambahan dibuat lewat konsol platform); `409` username sudah dipakai di tenant. **Ada (7b):** wajib `store_ids`* (array, minimal satu toko milik tenant, duplikat diabaikan; `422` bila kosong atau ada toko bukan milik tenant) dan `409` bila jumlah pengguna aktif sudah mencapai `max_users` ("Batas jumlah pengguna paket Anda tercapai. Hubungi Kasirgesit untuk menambah."). Response memuat `store_ids`.
 
-### PUT /api/users/{id} (admin)
-Body sama; `password` kosong = tidak diubah; `active` opsional. `409` bila perubahan membuat toko tanpa admin aktif.
+### PUT /api/users/{id} (admin; tahap 7: owner)
+Body sama; `password` kosong = tidak diubah; `active` opsional. **Ada:** `store_ids` opsional (tidak dikirim = akses tidak berubah; dikirim = mengganti seluruh akses, aturan sama dengan POST; diabaikan untuk `owner`). `409` bila menonaktifkan owner aktif terakhir; peran `owner` tidak bisa diubah menjadi peran lain (`409`) dan peran lain tidak bisa dijadikan `owner` (`422`); `409` bila mengaktifkan kembali pengguna melewati `max_users`. Batas dihitung dari pengguna **aktif**, dengan baris tenant dikunci agar permintaan serentak tidak melewati batas.
+
+### GET /api/stores (owner; Ada)
+Semua toko tenant termasuk yang nonaktif (ditandai `active`), urut id. `[{id, name, address, footer, active, ...}]`. Pengguna biasa memakai `stores` dari login atau `/api/me`.
+
+### POST /api/stores (owner; Ada) → 201
+Body: `name`* (≤ 100), `address` (≤ 255), `footer` (≤ 255). Toko dibuat milik tenant dari token. `409` bila toko **aktif** sudah mencapai `max_stores` ("Batas jumlah toko paket Anda tercapai. Hubungi Kasirgesit untuk menambah.").
+
+### PUT /api/stores/{id} (owner; Ada)
+Body: `name`*, `address`, `footer`, `active`. Menonaktifkan toko: `409` bila itu satu-satunya toko aktif tenant; mengaktifkan kembali: `409` bila melewati `max_stores`. `404` bila toko bukan milik tenant. (`PUT /api/store` tetap mengubah profil toko **aktif** untuk admin.)
+
+## Konsol platform (tahap 7: Ada)
+
+Hanya untuk pengelola Kasirgesit (`platform_users`). Token `aud = platform`; token tenant ditolak (`401`) dan sebaliknya. Tidak bisa dipakai untuk membaca data transaksi tenant. Kode: `backend/internal/handlers/platform.go`.
+
+### POST /api/platform/auth/login
+`{"username","password"}` → `200 {"token","user":{id,username,name}}`. Pembatas 5 gagal per menit per `platform|username|IP`.
+
+### GET /api/platform/features
+Katalog fitur dan preset dari kode: `{"features":[{"key","label","description","group","core":false}], "presets":{"retail":["inventory.restock",...],"restaurant":[]}}`. Fitur inti (`core: true`) tidak bisa dimatikan.
+
+### GET /api/platform/tenants
+Array tenant: `{id, code, name, business_type, status, max_stores, max_users, store_count, user_count, created_at}`.
+
+### POST /api/platform/tenants → 201
+Membuat tenant, toko pertama, owner, dan fitur dari preset, dalam satu transaksi database. Body: `code`* (huruf kecil `a-z0-9-`, 3-30), `name`*, `business_type`* (`retail`; `restaurant` ditolak `422` sampai modulnya ada), `store_name` (bawaan = `name`), `owner_username`*, `owner_name`*, `owner_password`* (≥ 8 karakter), `max_stores`, `max_users` (bawaan 1 dan 5). `409` bila `code` sudah dipakai. Response: tenant seperti di daftar.
+
+### GET /api/platform/tenants/{id}
+Tenant + `stores` (id, name, active) + `features` (kunci yang aktif).
+
+### PUT /api/platform/tenants/{id}
+Body: `name`, `status` (`active`|`suspended`), `max_stores`, `max_users`. `business_type` tidak bisa diubah setelah dibuat (mengubah jenis usaha berarti mengganti set fitur; lakukan lewat daftar fitur). Menangguhkan tenant berlaku paling lambat 30 detik di semua perangkatnya.
+
+### PUT /api/platform/tenants/{id}/features
+Body: `{"features": ["inventory.restock", "reports.sales"]}`. Mengganti daftar fitur **modul** yang aktif. Kunci yang tidak ada di katalog atau fitur inti ditolak `422`. Mematikan fitur tidak menghapus data; menyalakannya kembali memulihkan akses.
 
 ## POST /api/sync/transactions (admin, cashier)
 

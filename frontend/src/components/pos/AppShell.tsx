@@ -7,16 +7,19 @@ import { Button } from "@/components/ui/button"
 import { LogoMark } from "@/components/pos/Logo"
 import { ConnectionBadge } from "@/components/pos/StatusBadge"
 import { db } from "@/db/db"
+import { StoreSwitcher } from "@/components/pos/StoreSwitcher"
 import { useAuth } from "@/lib/auth"
+import { FEATURE, roleLabel } from "@/lib/features"
 import { useTheme } from "@/hooks/useTheme"
 import { readStoreProfile, useSync } from "@/sync/SyncProvider"
 import { cn } from "@/lib/utils"
 
-type NavEntry = { to: string; label: string; icon: typeof Package; end?: boolean; adminOnly?: boolean }
+type NavCtx = { isAdmin: boolean; has: (feature: string) => boolean }
+type NavEntry = { to: string; label: string; icon: typeof Package; end?: boolean; show?: (c: NavCtx) => boolean }
 const NAV: NavEntry[] = [
   { to: "/", label: "Kasir", icon: ShoppingCart, end: true },
   { to: "/produk", label: "Produk", icon: Package },
-  { to: "/laporan", label: "Laporan", icon: BarChart3, adminOnly: true },
+  { to: "/laporan", label: "Laporan", icon: BarChart3, show: (c) => c.isAdmin && (c.has(FEATURE.reportsSales) || c.has(FEATURE.reportsStock)) },
   { to: "/pengaturan", label: "Pengaturan", icon: Settings },
 ]
 
@@ -40,10 +43,11 @@ function NavItem({ item, bottom }: { item: NavEntry; bottom?: boolean }) {
 }
 
 export function AppShell() {
-  const { user, logout, needsOnlineLogin } = useAuth()
+  const { user, session, logout, needsOnlineLogin, isAdmin, has } = useAuth()
+  const multiStore = (session?.stores.length ?? 0) > 1
   const { online, syncing, lastError, syncNow } = useSync()
   const [theme, setTheme] = useTheme()
-  const nav = NAV.filter((i) => !i.adminOnly || user?.role === "admin")
+  const nav = NAV.filter((i) => !i.show || i.show({ isAdmin, has }))
   const store = useLiveQuery(readStoreProfile, [], undefined)
   const pendingSales = useLiveQuery(() => db.sales.where("sync_status").equals("pending").count(), [], 0)
   const failedSales = useLiveQuery(async () => (await db.sales.where("sync_status").equals("failed").count()) + (await db.shifts.where("sync_status").equals("failed").count()), [], 0)
@@ -66,42 +70,47 @@ export function AppShell() {
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg font-bold leading-6">{store?.name ?? "Kasirgesit"}</h1>
           <p className="truncate text-xs font-medium text-muted-foreground">
-            {user?.role === "admin" ? "Admin" : "Kasir"}: {user?.name}
+            {roleLabel(user?.role)}: {user?.name}
           </p>
         </div>
-        <ConnectionBadge online={online} />
-        {pendingSales > 0 && (
-          <Badge variant="info">
-            <Clock /> {pendingSales} belum terkirim
-          </Badge>
-        )}
-        {failedSales > 0 && (
-          <Badge variant="danger">
-            <CircleAlert /> {failedSales} gagal dikirim
-          </Badge>
-        )}
-        <Button
-          variant="secondary"
-          size="icon"
-          aria-label="Sinkronkan sekarang"
-          title="Sinkronkan sekarang"
-          disabled={!online || syncing || needsOnlineLogin}
-          onClick={() => void syncNow()}
-        >
-          <RefreshCw className={cn(syncing && "animate-spin")} strokeWidth={1.75} />
-        </Button>
-        <Button
-          variant="secondary"
-          size="icon"
-          aria-label={theme === "dark" ? "Pakai tema terang" : "Pakai tema gelap"}
-          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-        >
-          {theme === "dark" ? <Sun strokeWidth={1.75} /> : <Moon strokeWidth={1.75} />}
-        </Button>
-        <Button variant="secondary" aria-label="Keluar" className="max-sm:size-control max-sm:px-0" onClick={logout}>
-          <LogOut strokeWidth={1.75} />
-          <span className="max-sm:hidden">Keluar</span>
-        </Button>
+        {/* Dengan pemilih toko, di HP kontrol turun bersama ke baris kedua (satu baris penuh) agar nama toko tidak terpotong.
+            Selain itu pembungkus ini tidak mengubah tata letak (contents). */}
+        <div className={cn("contents", multiStore && "max-sm:flex max-sm:w-full max-sm:items-center max-sm:justify-between max-sm:gap-2")}>
+          <StoreSwitcher />
+          <ConnectionBadge online={online} />
+          {pendingSales > 0 && (
+            <Badge variant="info">
+              <Clock /> {pendingSales} belum terkirim
+            </Badge>
+          )}
+          {failedSales > 0 && (
+            <Badge variant="danger">
+              <CircleAlert /> {failedSales} gagal dikirim
+            </Badge>
+          )}
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label="Sinkronkan sekarang"
+            title="Sinkronkan sekarang"
+            disabled={!online || syncing || needsOnlineLogin}
+            onClick={() => void syncNow()}
+          >
+            <RefreshCw className={cn(syncing && "animate-spin")} strokeWidth={1.75} />
+          </Button>
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label={theme === "dark" ? "Pakai tema terang" : "Pakai tema gelap"}
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          >
+            {theme === "dark" ? <Sun strokeWidth={1.75} /> : <Moon strokeWidth={1.75} />}
+          </Button>
+          <Button variant="secondary" aria-label="Keluar" className="max-sm:size-control max-sm:px-0" onClick={logout}>
+            <LogOut strokeWidth={1.75} />
+            <span className="max-sm:hidden">Keluar</span>
+          </Button>
+        </div>
       </header>
 
       {needsOnlineLogin && (

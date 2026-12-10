@@ -28,9 +28,8 @@ services:
       PORT: "8080"
       DB_DSN: host=db user=kasirgesit password=${POSTGRES_PASSWORD} dbname=kasirgesit port=5432 sslmode=disable TimeZone=Asia/Jakarta
       JWT_SECRET: ${JWT_SECRET:?Isi JWT_SECRET di .env (openssl rand -hex 32)}
-      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Isi ADMIN_PASSWORD di .env (minimal 8 karakter)}
-      STORE_NAME: ${STORE_NAME:-Hasna Mart}
+      PLATFORM_ADMIN_USERNAME: ${PLATFORM_ADMIN_USERNAME:-platform}
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:-}
       CORS_ORIGINS: https://${DOMAIN:?Isi DOMAIN di .env}
       TRUSTED_PROXY: "true" # percaya X-Forwarded-For dari nginx; JANGAN buka port app ke luar 127.0.0.1
     ports:

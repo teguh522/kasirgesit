@@ -1,6 +1,6 @@
 # Dokumentasi Sistem Kasirgesit
 
-Kasirgesit (kasirgesit.com) adalah aplikasi POS web yang tetap bisa dipakai saat internet mati. Toko pertama: Hasna Mart.
+Kasirgesit (kasirgesit.com) adalah aplikasi POS web yang tetap bisa dipakai saat internet mati. Toko pertama: Hasna Mart. Arah produk: SaaS multi-tenant (banyak usaha, tiap usaha banyak toko, modul diatur per jenis usaha), tahap 7.
 
 Folder ini adalah **sumber kebenaran** untuk seluruh tim. Aturannya: **dokumentasi diperbarui dulu, baru kode** (lihat [CLAUDE.md](../../CLAUDE.md) dan [dev-workflow.md](dev-workflow.md)).
 
@@ -33,6 +33,7 @@ Folder ini adalah **sumber kebenaran** untuk seluruh tim. Aturannya: **dokumenta
 | 5d | Laporan per rentang tanggal, cetak/PDF dan Excel | Selesai |
 | 5e | Laporan stok | Selesai |
 | 6 | Docker Compose produksi, satu binary, HTTPS, backup | Selesai |
+| 7 | SaaS multi-tenant (tenant, banyak toko, peran owner), modul per jenis usaha, konsol platform | Selesai (7a sampai 7e) |
 
 ## Istilah
 

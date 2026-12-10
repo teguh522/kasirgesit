@@ -37,7 +37,7 @@ docker-compose.prod.yml, Dockerfile, deploy/nginx.conf, scripts/   produksi (bac
 
 ```bash
 docker compose up -d db                      # Postgres dev
-cd backend && go vet ./... && go test ./... && go build ./...   # cek backend
+cd backend && go vet ./... && go test -p 1 ./... && go build ./...   # cek backend (-p 1: tes database berbagi satu DB)
 cd frontend && npx tsc -b && npm test && npm run build   # cek frontend (tipe, tes, build)
 ```
 
@@ -49,7 +49,7 @@ Cara menjalankan lengkap: [README.md](README.md).
 - **ORM hanya GORM**, database PostgreSQL. Skema lewat `AutoMigrate` di `internal/database`.
 - **Uang = rupiah bulat `int64`**, tanpa desimal. Format tampilan `Rp 18.000` lewat `formatRupiah()` di `frontend/src/lib/format.ts`.
 - **ID = UUID string.** ID transaksi dibuat di client agar aman dikirim ulang (idempotent).
-- **Semua tabel punya `store_id`** dan semua query difilter `store_id` dari token JWT (bukan dari input klien).
+- **Tabel data operasional punya `store_id`** dan semua query difilter `store_id` dari token JWT (bukan dari input klien). Sejak tahap 7 (rencana) ada hierarki tenant → toko: `tenant_id` hanya di tabel tingkat tenant, `TenantGuard` memeriksa tenant tiap permintaan, dan fitur per tenant dijaga `RequireFeature` di server serta `hasFeature()` di klien. Rancangan: [architecture.md](backend/doc/architecture.md#multi-tenant-dan-modul-tahap-7).
 - **Pesan ke pengguna berbahasa Indonesia**, sapaan "Anda", sebut masalah dan jalan keluarnya. Tanpa emoji.
 - **Offline-first:** layar kasir hanya boleh membaca/menulis ke IndexedDB (Dexie). Server dihubungi lewat sinkronisasi, bukan di jalur transaksi.
 - **Tampilan mengikuti design system Kasirgesit.** Token ada di `frontend/src/index.css`. Jangan hardcode warna, ambil dari token. Detail: [frontend.md](backend/doc/frontend.md).
@@ -69,6 +69,6 @@ Cara menjalankan lengkap: [README.md](README.md).
 
 ## Pengujian
 
-- Backend: uji manual dengan curl dan (saat ada) `go test ./...`.
+- Backend: uji manual dengan curl dan `go test -p 1 ./...` (tes database butuh `TEST_DB_DSN`, lihat [dev-workflow.md](backend/doc/dev-workflow.md); `-p 1` wajib karena beberapa paket memakai database tes yang sama).
 - Frontend: `npx tsc -b` harus bersih. Uji offline di Chrome pada build (`npm run build && npm run preview`), bukan `npm run dev`, karena service worker hanya aktif pada build.
 - Cek tampilan di 1280px, 820px, dan 390px, tema terang dan gelap.

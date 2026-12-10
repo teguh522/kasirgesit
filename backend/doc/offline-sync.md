@@ -17,7 +17,7 @@ Service worker **hanya aktif pada build** (`npm run build && npm run preview`), 
 
 ## Skema IndexedDB (Dexie)
 
-Database `kasirgesit`. Versi 1 (tahap 2) dan versi 2 (tahap 3).
+Sampai tahap 6: satu database `kasirgesit` (versi 1 sampai 3). **Tahap 7 memecahnya per toko**, lihat [Pemisahan data per toko](#pemisahan-data-per-toko-tahap-7); tabel di bawah menjadi isi database toko.
 
 | Store | Kunci/index | Isi |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ Database `kasirgesit`. Versi 1 (tahap 2) dan versi 2 (tahap 3).
 
 **Aturan mengubah skema:** jangan edit `version(1)`. Tambah `version(2).stores({...})` (+ `upgrade` bila perlu), dan catat di [changelog.md](changelog.md).
 
-Penyimpanan lain di `localStorage`: `kg.token` (JWT), `kg.user` (data user sesi), `kg.theme` (`light`|`dark`), `kg.paper` (lebar kertas struk `58`|`80`, per perangkat).
+Penyimpanan lain di `localStorage`: `kg.token` (JWT), `kg.user` (data user sesi), `kg.theme` (`light`|`dark`), `kg.paper` (lebar kertas struk `58`|`80`, per perangkat). Tahap 7 menambah `kg.session` (JSON `{tenant, stores, active_store_id, features}` dari login/`/me`, dipakai saat offline) dan `kg.tenantCode` (kode usaha terakhir, untuk mengisi form login).
 
 ## Pull produk (ada)
 
@@ -49,10 +49,10 @@ Keterbatasan yang diketahui: bila >5000 baris punya `updated_at` identik persis 
 
 ## Login offline (ada)
 
-1. Login online sukses → token + user disimpan, hash PBKDF2 sandi/PIN disimpan di `credentials`.
+1. Login online sukses → token + user disimpan, hash PBKDF2 sandi/PIN disimpan di `credentials` (tahap 7: berkunci `kodeusaha|username`, di database perangkat).
 2. Saat offline (`fetch` gagal, bukan balasan server) → sandi/PIN diverifikasi terhadap hash lokal. Berhasil: sesi lokal **tanpa token**.
 3. Tanpa token, `needsOnlineLogin = true`: sinkron dinonaktifkan dan banner meminta keluar lalu masuk lagi saat online.
-4. Akun yang belum pernah login online di perangkat itu ditolak.
+4. Akun yang belum pernah login online di perangkat itu ditolak. Tahap 7: login offline memakai kode usaha + username; toko aktif adalah toko terakhir yang dipakai akun itu di perangkat ini (dari `kg.session`/meta perangkat). Berganti toko hanya bisa saat online (butuh token baru).
 
 Verifikasi lokal hanya membuka data di perangkat itu; tidak memberi akses ke server. Pertimbangan keamanan: [security.md](security.md).
 
@@ -169,3 +169,26 @@ Keduanya **hanya online dan khusus admin**, tidak ada antrean offline (seperti t
 3. tarik profil toko + produk.
 
 Shift lebih dulu karena server menolak transaksi dengan `shift_id` yang belum dikenal. Pemetaan hasil sama dengan transaksi: `created`/`updated`/`duplicate` → `synced`; `rejected` → `failed` (+ `sync_error`, muncul di kartu Sinkronisasi dengan tombol "Coba kirim lagi"); `error`/jaringan → tetap `pending` dan berhenti. Bila `pushShifts` gagal karena jaringan, `pushSales` tidak dijalankan.
+
+## Pemisahan data per toko (tahap 7)
+
+**Status: Direncanakan.** Alasan: satu perangkat bisa dipakai di toko berbeda atau tenant berbeda; katalog, transaksi tertunda, dan nomor struk tidak boleh tercampur. Kode: `frontend/src/db/db.ts`, `frontend/src/db/device.ts`.
+
+### Dua jenis database
+| Database | Nama | Isi |
+| --- | --- | --- |
+| Perangkat | `kasirgesit-device` | hanya `credentials` (kunci `kodeusaha\|username`; isi: `salt`, `hash`, `iterations`, `user`, dan `session` terakhir akun itu: tenant, daftar toko, toko aktif, fitur). Dipakai login offline |
+| Toko | `kasirgesit-<kodeusaha>-<storeId>` | `products`, `sales`, `heldOrders`, `shifts`, `meta` (`products.lastSync`, `store.profile`, `receipt.counter.YYYYMMDD`). Skema Dexie: satu versi (1) yang memuat semua tabel |
+
+- Fungsi di `db/*.ts` dan `sync/*.ts` memakai **database toko aktif** (satu instance modul yang diganti saat berganti toko), lewat satu penunjuk stabil `db` yang diarahkan ke database toko aktif. Setelah login atau ganti toko, antarmuka di bawah gerbang aplikasi dipasang ulang (`key` = nama database) sehingga semua kueri langsung memakai database toko baru.
+- **Kode perangkat** (`device.code`) satu per perangkat dan disimpan di `localStorage` (`kg.device`), bukan IndexedDB, karena dibaca di dalam transaksi Dexie database toko dan satu transaksi tidak bisa menjangkau dua database. Toko terakhir per usaha: `kg.lastStore.<kodeusaha>`; kode usaha terakhir: `kg.tenantCode`. Nomor struk `KODE-YYYYMMDD-0001` tetap unik antar perangkat; penghitung struk ada per toko supaya urutan tidak melompat. Nomor struk tetap unik per toko di server (`store_id, receipt_no`), jadi dua toko boleh memakai urutan yang sama.
+- Sinkron (`syncNow`) selalu bekerja untuk toko aktif saja. Token membawa `sid` yang sama dengan database aktif; bila berbeda (mis. token lama), sinkron berhenti dan meminta login ulang.
+
+### Ganti toko
+Hanya online (`POST /api/auth/switch-store`). Sebelum pindah, klien menghitung transaksi dan shift yang belum terkirim di toko lama; bila ada, pengguna diperingatkan ("Masih ada N transaksi belum terkirim di <toko lama>. Kirim dulu agar tidak tertunda."), dengan pilihan **Kirim dulu** (menjalankan `syncNow` untuk toko lama), **Tetap pindah** (data tetap aman di database toko lama dan terkirim saat pengguna kembali ke toko itu), atau **Batal**. Shift terbuka di toko lama tetap terbuka di perangkat ini.
+
+### Database lama `kasirgesit`
+Sebelum tahap 7 data lokal ada di satu database `kasirgesit`. Karena belum ada perangkat produksi, **tidak ada migrasi**: database itu tidak dipakai lagi dan tidak dibaca. Di perangkat pengembangan, hapus lewat DevTools (Application > IndexedDB) bila ingin membersihkan.
+
+### Fitur dan daftar toko saat offline
+`kg.session` menyimpan daftar fitur aktif dan toko yang boleh diakses dari login atau `/api/me` terakhir. Saat offline, menu dan modul mengikuti salinan ini. Fitur yang baru dimatikan di server berhenti berlaku di perangkat paling lambat saat perangkat online dan menyegarkan `/api/me` (di `syncNow`), dan server tetap menolak (`403`) endpoint modul yang mati.

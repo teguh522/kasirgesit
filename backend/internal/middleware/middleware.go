@@ -6,16 +6,28 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"gorm.io/gorm"
 
+	"kasirgesit/internal/features"
 	"kasirgesit/internal/httpx"
+	"kasirgesit/internal/models"
+	"kasirgesit/internal/tenancy"
+)
+
+// Audiens token: token tenant dan token platform tidak saling berlaku.
+const (
+	AudTenant   = "tenant"
+	AudPlatform = "platform"
 )
 
 type Claims struct {
-	StoreID uint   `json:"sid"`
-	Role    string `json:"role"`
+	TenantID uint   `json:"tid"`
+	StoreID  uint   `json:"sid"`
+	Role     string `json:"role"`
 	jwt.RegisteredClaims
 }
 
@@ -46,8 +58,35 @@ func Auth(secret []byte) Func {
 			}
 			claims := &Claims{}
 			tok, err := jwt.ParseWithClaims(raw, claims, func(*jwt.Token) (any, error) { return secret, nil },
-				jwt.WithValidMethods([]string{"HS256"}))
-			if err != nil || !tok.Valid {
+				jwt.WithValidMethods([]string{"HS256"}), jwt.WithAudience(AudTenant))
+			// Token lama (tanpa tid/aud) ditolak: pengguna harus masuk ulang dengan kode usaha.
+			if err != nil || !tok.Valid || claims.TenantID == 0 || claims.StoreID == 0 {
+				httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, claims)))
+		})
+	}
+}
+
+// PlatformAuth menerima hanya token dengan audiens platform dan memastikan pengelolanya masih aktif.
+func PlatformAuth(secret []byte, db *gorm.DB) Func {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+			claims := &Claims{}
+			var tok *jwt.Token
+			var err error
+			if ok && raw != "" {
+				tok, err = jwt.ParseWithClaims(raw, claims, func(*jwt.Token) (any, error) { return secret, nil },
+					jwt.WithValidMethods([]string{"HS256"}), jwt.WithAudience(AudPlatform))
+			}
+			if !ok || err != nil || tok == nil || !tok.Valid || claims.Subject == "" {
+				httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
+				return
+			}
+			var n int64
+			if err := db.Table("platform_users").Where("id = ? AND active = ?", claims.Subject, true).Count(&n).Error; err != nil || n == 0 {
 				httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
 				return
 			}
@@ -63,6 +102,110 @@ func RequireRole(roles ...string) Func {
 			c, ok := FromContext(r.Context())
 			if !ok || !slices.Contains(roles, c.Role) {
 				httpx.Error(w, http.StatusForbidden, "Anda tidak punya akses ke fitur ini. Hubungi admin.")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+type tenancyKey struct{}
+
+// Tenancy = keadaan tenant/toko yang sudah diperiksa TenantGuard untuk permintaan ini.
+type Tenancy struct {
+	TenantID uint
+	StoreID  uint
+	Features map[string]bool
+}
+
+// TenancyFromContext hanya terisi bila TenantGuard sudah berjalan.
+func TenancyFromContext(ctx context.Context) (*Tenancy, bool) {
+	t, ok := ctx.Value(tenancyKey{}).(*Tenancy)
+	return t, ok
+}
+
+// TenantGuard memeriksa setiap permintaan bahwa tenant aktif dan toko di token milik tenant itu
+// dan masih aktif. Hasil di-cache di memori selama ttl (0 = tanpa cache). Pasang setelah Auth.
+type TenantGuard struct {
+	DB  *gorm.DB
+	TTL time.Duration
+	mu  sync.Mutex
+	c   map[[2]uint]*tenancy.Snapshot
+}
+
+func NewTenantGuard(db *gorm.DB, ttl time.Duration) *TenantGuard {
+	return &TenantGuard{DB: db, TTL: ttl, c: map[[2]uint]*tenancy.Snapshot{}}
+}
+
+// Invalidate membuang cache (dipakai tes dan saat data tenant diubah di proses yang sama).
+func (g *TenantGuard) Invalidate() {
+	g.mu.Lock()
+	g.c = map[[2]uint]*tenancy.Snapshot{}
+	g.mu.Unlock()
+}
+
+func (g *TenantGuard) snapshot(tenantID, storeID uint) (*tenancy.Snapshot, error) {
+	key := [2]uint{tenantID, storeID}
+	if g.TTL > 0 {
+		g.mu.Lock()
+		s, ok := g.c[key]
+		g.mu.Unlock()
+		if ok && time.Since(s.LoadedAt) < g.TTL {
+			return s, nil
+		}
+	}
+	s, err := tenancy.Load(g.DB, tenantID, storeID)
+	if err != nil {
+		return nil, err
+	}
+	if g.TTL > 0 {
+		g.mu.Lock()
+		g.c[key] = s
+		g.mu.Unlock()
+	}
+	return s, nil
+}
+
+func (g *TenantGuard) Middleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, ok := FromContext(r.Context())
+		if !ok {
+			httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
+			return
+		}
+		snap, err := g.snapshot(c.TenantID, c.StoreID)
+		switch {
+		case err != nil:
+			log.Printf("tenant guard: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
+			return
+		case snap.Status == "":
+			httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
+			return
+		case snap.Status != models.TenantActive:
+			httpx.Error(w, http.StatusForbidden, "Akun usaha Anda ditangguhkan. Hubungi Kasirgesit.")
+			return
+		case !snap.StoreOK:
+			httpx.Error(w, http.StatusForbidden, "Toko ini tidak aktif atau tidak bisa diakses. Pilih toko lain atau hubungi pemilik usaha.")
+			return
+		}
+		t := &Tenancy{TenantID: snap.TenantID, StoreID: snap.StoreID, Features: snap.Features}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), tenancyKey{}, t)))
+	})
+}
+
+// RequireFeature menolak (403) bila modul tidak aktif untuk tenant. Fitur inti selalu lolos.
+// Pasang setelah TenantGuard.Middleware.
+func RequireFeature(key string) Func {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if features.IsCore(key) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			t, ok := TenancyFromContext(r.Context())
+			if !ok || !t.Features[key] {
+				httpx.Error(w, http.StatusForbidden, "Fitur ini belum aktif untuk usaha Anda. Hubungi Kasirgesit.")
 				return
 			}
 			next.ServeHTTP(w, r)

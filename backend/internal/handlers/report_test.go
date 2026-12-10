@@ -110,7 +110,8 @@ func TestReport_StoreIsolationAuthAndBadDate(t *testing.T) {
 
 	// Admin toko 2 tidak melihat penjualan toko 1.
 	a2 := uuid.NewString()
-	e.db.Create(&models.User{ID: a2, StoreID: 2, Username: "a2", Name: "A2", Role: models.RoleAdmin, PasswordHash: "x", Active: true})
+	e.db.Create(&models.User{ID: a2, TenantID: 2, Username: "a2", Name: "A2", Role: models.RoleAdmin, PasswordHash: "x", Active: true})
+	e.db.Create(&models.UserStore{UserID: a2, StoreID: 2})
 	_, rep := e.report(e.token(a2, models.RoleAdmin, 2), "?date=2026-12-10")
 	if num(rep, "sales_count") != 0 {
 		t.Fatalf("bocor antar toko: %v", rep)

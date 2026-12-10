@@ -5,8 +5,9 @@ Kode: [backend/internal/models/models.go](../internal/models/models.go). Skema d
 ## Aturan umum
 
 - **Uang**: `bigint` rupiah bulat. Tidak ada desimal.
-- **ID**: UUID string (`uuid`) untuk `users`, `products`, dan semua data transaksi. `stores.id` integer (MVP: 1).
-- **`store_id`** ada di setiap tabel data dan selalu difilter dari token JWT.
+- **ID**: UUID string (`uuid`) untuk `users`, `products`, dan semua data transaksi. `tenants.id` dan `stores.id` integer (`uint`, urut otomatis).
+- **Hierarki (tahap 7)**: `tenants` (usaha) → `stores` (toko/cabang) → data operasional. Lihat [Multi-tenant](#multi-tenant-tahap-7).
+- **`store_id`** ada di setiap tabel data operasional (produk, penjualan, shift, stok) dan selalu difilter dari token JWT. `store_id` bersifat **unik secara global** (bukan per tenant), jadi satu `store_id` sudah menentukan tenantnya. `tenant_id` hanya ada di tabel tingkat tenant: `stores`, `users`, `tenant_features`, `user_stores` (tidak di tabel transaksi).
 - **Waktu**: `created_at`, `updated_at` (GORM). `updated_at` dipakai sinkron; jangan diubah manual.
 - **Soft delete** (`deleted_at`) untuk data master yang dirujuk riwayat (produk).
 
@@ -15,8 +16,10 @@ Kode: [backend/internal/models/models.go](../internal/models/models.go). Skema d
 ### stores
 | Kolom | Tipe | Catatan |
 | --- | --- | --- |
-| id | uint PK | MVP: 1 (`database.DefaultStoreID`) |
-| name | text, wajib | dari `STORE_NAME` saat seed pertama |
+| id | uint PK | toko Hasna Mart = 1 |
+| tenant_id | uint, index, wajib | tenant pemilik toko |
+| active | bool, default true | toko nonaktif tidak bisa dipilih saat login |
+| name | text, wajib | |
 | address | text | |
 | footer | text | catatan kaki struk |
 | created_at, updated_at | timestamptz | |
@@ -25,15 +28,15 @@ Kode: [backend/internal/models/models.go](../internal/models/models.go). Skema d
 | Kolom | Tipe | Catatan |
 | --- | --- | --- |
 | id | uuid PK | dibuat di `BeforeCreate` |
-| store_id | uint, index | unique bersama `username` |
-| username | text | disimpan huruf kecil; unik per toko |
+| tenant_id | uint, index | tenant pemilik; unique bersama `username` (`idx_user_tenant_username`). Pengguna tidak punya `store_id`: akses toko ada di `user_stores` |
+| username | text | disimpan huruf kecil; **unik per tenant** |
 | name | text | nama tampilan |
-| role | text | `admin` \| `cashier` |
+| role | text | `owner` \| `admin` \| `cashier` |
 | password_hash | text | bcrypt; **tidak pernah** dikirim ke klien (`json:"-"`) |
 | active | bool, default true | nonaktif = tidak bisa login |
 | created_at, updated_at | timestamptz | |
 
-Aturan: harus ada minimal satu admin aktif per toko.
+Aturan: harus ada minimal satu **owner** aktif per tenant.
 
 ### products
 | Kolom | Tipe | Catatan |
@@ -106,3 +109,31 @@ Dibuat di **perangkat** (offline) lalu dikirim; satu baris per shift. Model: `ba
 | created_at, updated_at | timestamptz | |
 
 Selisih kas = `counted_cash − expected_cash` (dihitung saat ditampilkan, tidak disimpan). `closed_at`, `expected_cash`, `counted_cash` terisi bersamaan atau kosong bersamaan. Shift yang sudah tertutup **tidak bisa diubah lagi**. Satu toko boleh punya banyak shift terbuka (satu per perangkat); tidak ada batas di server.
+
+## Multi-tenant (tahap 7)
+
+Kode: `backend/internal/models/tenant.go`, `backend/internal/tenancy/`. `tenants.max_stores`/`max_users` = 0 berarti tanpa batas; karena GORM mengganti nilai 0 dengan default kolom saat insert, nilai ini selalu disimpan lewat `tenancy.SetLimits`. Batas belum ditegakkan di handler (7b: toko, 7b/7e: pengguna). Keputusan rancangan: satu database bersama, kolom `tenant_id` hanya di tabel tingkat tenant; data operasional tetap per `store_id` (global unik). Alasan: tidak mengubah sekitar 60 query dan semua tabel transaksi; isolasi dijaga oleh token (`sid` hanya diterbitkan bila toko milik `tid`) dan `TenantGuard` ([security.md](security.md#isolasi-tenant-tahap-7)).
+
+### tenants
+| Kolom | Tipe | Catatan |
+| --- | --- | --- |
+| id | uint PK | Hasna Mart = 1 |
+| code | text, wajib | **kode usaha**, huruf kecil `a-z0-9-`, 3-30 karakter, unik; dipakai di form login |
+| name | text, wajib | nama usaha |
+| business_type | text, wajib | `retail` \| `restaurant` (`restaurant` belum bisa dipilih; presetnya kosong) |
+| status | text, default `active` | `active` \| `suspended` |
+| max_stores | int, default 1 | batas jumlah toko aktif; 0 = tanpa batas |
+| max_users | int, default 5 | batas jumlah pengguna aktif; 0 = tanpa batas |
+| created_at, updated_at | timestamptz | |
+
+### user_stores
+Akses pengguna ke toko. `user_id uuid`, `store_id uint`, PK gabungan (`user_id`, `store_id`). `owner` tidak memakai tabel ini: ia otomatis mengakses **semua toko aktif** tenantnya. `admin` dan `cashier` hanya toko yang terdaftar di sini (minimal satu). Toko harus satu tenant dengan pengguna.
+
+### tenant_features
+Fitur/modul yang **aktif** per tenant: `tenant_id uint`, `feature_key text`, PK gabungan. Diisi dari preset jenis usaha saat tenant dibuat, lalu bisa diubah di konsol platform. Daftar kunci yang sah ada di **kode** (`backend/internal/features`), bukan di database; kunci tak dikenal diabaikan saat dibaca. Fitur inti (kasir, produk, shift, pengaturan, sinkron) tidak disimpan di sini karena selalu aktif. Katalog dan preset: [architecture.md](architecture.md#modul-fitur-per-jenis-usaha).
+
+### platform_users
+Pengelola platform Kasirgesit (bukan pengguna tenant). `id uuid`, `username` (unik, huruf kecil), `name`, `password_hash` (bcrypt, `json:"-"`), `active`, `created_at`, `updated_at`. Dibuat dari `PLATFORM_ADMIN_USERNAME`/`PLATFORM_ADMIN_PASSWORD` bila belum ada.
+
+### Tanpa migrasi data lama
+Belum ada data produksi, jadi tahap 7 **tidak membawa migrasi dari skema satu-toko**: database dibuat ulang dari nol (`AutoMigrate` membuat semua tabel). Database pengembangan lama harus dibuang dulu (`docker compose down -v`, lalu `up -d db`) karena kolom `users.store_id` lama bersifat wajib dan akan menggagalkan pembuatan pengguna. Tenant pertama (mis. Hasna Mart) dibuat lewat konsol platform (7e) atau `tenancy.CreateTenant`. Bila kelak ada skema yang berubah pada data hidup, tambahkan langkah migrasi manual pada saat itu dan catat di [changelog.md](changelog.md).

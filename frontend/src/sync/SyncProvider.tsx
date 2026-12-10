@@ -28,7 +28,7 @@ const INTERVAL_MS = 60_000
 
 export function SyncProvider({ children }: { children: ReactNode }) {
   const online = useOnline()
-  const { user, needsOnlineLogin } = useAuth()
+  const { user, needsOnlineLogin, refreshSession } = useAuth()
   const [syncing, setSyncing] = useState(false)
   const [lastError, setLastError] = useState<string | null>(null)
   const running = useRef(false)
@@ -41,6 +41,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     setSyncing(true)
     try {
       // Urutan wajib: kirim shift -> kirim transaksi -> tandai terkirim -> tarik produk (stok server sudah memuat penjualan itu).
+      await refreshSession() // toko dan fitur mutakhir (diam-diam gagal bila ditolak/offline)
       await pushShifts() // shift lebih dulu: server menolak transaksi dengan shift yang belum dikenal
       await pushSales()
       const store = await api<StoreProfile>("/store")
@@ -53,7 +54,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       running.current = false
       setSyncing(false)
     }
-  }, [canSync])
+  }, [canSync, refreshSession])
 
   useEffect(() => {
     if (!canSync) return

@@ -23,6 +23,7 @@ import { StockBadge } from "@/components/pos/StatusBadge"
 import { api } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
 import { formatRupiah, initials } from "@/lib/format"
+import { FEATURE } from "@/lib/features"
 import { cn } from "@/lib/utils"
 import { db, type Product } from "@/db/db"
 import { useSync } from "@/sync/SyncProvider"
@@ -36,9 +37,9 @@ function Thumb({ name }: { name: string }) {
 }
 
 export function Products() {
-  const { user } = useAuth()
+  const { isAdmin: admin, has } = useAuth()
   const { online, syncNow } = useSync()
-  const isAdmin = user?.role === "admin"
+  const isAdmin = admin
   const canEdit = isAdmin && online
 
   const products = useLiveQuery(() => db.products.orderBy("name").toArray(), [])
@@ -80,9 +81,11 @@ export function Products() {
   const rowActions = (p: Product) =>
     isAdmin && (
       <div className="flex justify-end gap-1">
-        <Button variant="ghost" size="icon" aria-label={`Barang masuk ${p.name}`} title="Barang masuk" disabled={!canEdit} onClick={() => setRestocking(p)}>
-          <PackagePlus strokeWidth={1.75} />
-        </Button>
+        {has(FEATURE.restock) && (
+          <Button variant="ghost" size="icon" aria-label={`Barang masuk ${p.name}`} title="Barang masuk" disabled={!canEdit} onClick={() => setRestocking(p)}>
+            <PackagePlus strokeWidth={1.75} />
+          </Button>
+        )}
         <Button variant="ghost" size="icon" aria-label={`Ubah ${p.name}`} disabled={!canEdit} onClick={() => setEditing(p)}>
           <Pencil strokeWidth={1.75} />
         </Button>
@@ -106,7 +109,7 @@ export function Products() {
             className="pl-9"
           />
         </div>
-        {isAdmin && (
+        {isAdmin && has(FEATURE.import) && (
           <Button variant="secondary" onClick={() => setImporting(true)} disabled={!canEdit}>
             <Upload strokeWidth={1.75} /> Impor CSV
           </Button>

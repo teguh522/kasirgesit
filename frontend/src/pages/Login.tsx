@@ -7,12 +7,13 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { useAuth } from "@/lib/auth"
+import { lastTenantCode, useAuth } from "@/lib/auth"
 import { useOnline } from "@/hooks/useOnline"
 
 export function Login() {
   const { login } = useAuth()
   const online = useOnline()
+  const [tenantCode, setTenantCode] = useState(lastTenantCode)
   const [username, setUsername] = useState("")
   const [secret, setSecret] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -23,7 +24,7 @@ export function Login() {
     setError(null)
     setBusy(true)
     try {
-      await login(username, secret)
+      await login(tenantCode, username, secret)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal masuk. Coba lagi.")
     } finally {
@@ -51,6 +52,22 @@ export function Login() {
                 </div>
               )}
               <div className="grid gap-1.5">
+                <Label htmlFor="tenant">Kode usaha</Label>
+                <Input
+                  id="tenant"
+                  value={tenantCode}
+                  onChange={(e) => setTenantCode(e.target.value)}
+                  autoComplete="organization"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoFocus={!tenantCode}
+                  required
+                  className="h-touch"
+                />
+                <p className="text-xs text-muted-foreground">Kode ini diberikan oleh pemilik usaha atau Kasirgesit.</p>
+              </div>
+              <div className="grid gap-1.5">
                 <Label htmlFor="username">Nama pengguna</Label>
                 <Input
                   id="username"
@@ -58,7 +75,7 @@ export function Login() {
                   onChange={(e) => setUsername(e.target.value)}
                   autoComplete="username"
                   autoCapitalize="none"
-                  autoFocus
+                  autoFocus={!!tenantCode}
                   required
                   className="h-touch"
                 />
@@ -81,7 +98,7 @@ export function Login() {
                   <span>{error}</span>
                 </div>
               )}
-              <Button type="submit" size="lg" disabled={busy || !username.trim() || !secret}>
+              <Button type="submit" size="lg" disabled={busy || !tenantCode.trim() || !username.trim() || !secret}>
                 {busy ? "Memeriksa..." : "Masuk"}
               </Button>
             </form>

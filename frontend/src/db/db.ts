@@ -15,20 +15,40 @@ export interface Product {
   updated_at: string
 }
 
+export type Role = "owner" | "admin" | "cashier"
+
 export interface User {
   id: string
+  tenant_id: number
   username: string
   name: string
-  role: "admin" | "cashier"
+  role: Role
+}
+
+export interface StoreBrief {
+  id: number
+  name: string
+  address: string
+}
+
+/** Sesi dari login atau GET /me: tenant, toko yang boleh diakses, toko aktif, dan modul yang aktif. */
+export interface SessionInfo {
+  tenant: { id: number; code: string; name: string; business_type: string }
+  stores: StoreBrief[]
+  active_store_id: number
+  features: string[]
 }
 
 /** Kredensial untuk login saat offline. Yang disimpan hanya hash PBKDF2, bukan kata sandi/PIN. */
 export interface LocalCredential {
-  username: string
+  /** `kodeusaha|username` (huruf kecil). */
+  key: string
   salt: string
   hash: string
   iterations: number
   user: User
+  /** Sesi terakhir akun ini, dipakai untuk menentukan toko dan fitur saat login offline. */
+  session: SessionInfo
 }
 
 export type PaymentMethod = "cash" | "qris" | "transfer"
@@ -106,33 +126,18 @@ export interface MetaRow {
   value: string
 }
 
+/** Database satu toko: produk, transaksi, shift, dan meta toko itu saja (lihat offline-sync.md). */
 class KasirDB extends Dexie {
   products!: EntityTable<Product, "id">
-  credentials!: EntityTable<LocalCredential, "username">
   meta!: EntityTable<MetaRow, "key">
   sales!: EntityTable<Sale, "id">
   heldOrders!: EntityTable<HeldOrder, "id">
   shifts!: EntityTable<Shift, "id">
 
-  constructor() {
-    super("kasirgesit")
+  constructor(name: string) {
+    super(name)
     this.version(1).stores({
       products: "id, barcode, name, category, updated_at",
-      credentials: "username",
-      meta: "key",
-    })
-    // v2 (tahap 3): transaksi lokal dan pesanan ditahan.
-    this.version(2).stores({
-      products: "id, barcode, name, category, updated_at",
-      credentials: "username",
-      meta: "key",
-      sales: "id, receipt_no, sold_at, sync_status",
-      heldOrders: "id, held_at",
-    })
-    // v3 (tahap 5): shift kasir.
-    this.version(3).stores({
-      products: "id, barcode, name, category, updated_at",
-      credentials: "username",
       meta: "key",
       sales: "id, receipt_no, sold_at, sync_status",
       heldOrders: "id, held_at",
@@ -141,4 +146,45 @@ class KasirDB extends Dexie {
   }
 }
 
-export const db = new KasirDB()
+/** Database perangkat: hanya kredensial login offline (dipakai bersama semua toko dan usaha). */
+class DeviceDB extends Dexie {
+  credentials!: EntityTable<LocalCredential, "key">
+
+  constructor() {
+    super("kasirgesit-device")
+    this.version(1).stores({ credentials: "key" })
+  }
+}
+
+export const deviceDb = new DeviceDB()
+
+export function storeDbName(tenantCode: string, storeId: number): string {
+  return `kasirgesit-${tenantCode}-${storeId}`
+}
+
+const opened = new Map<string, KasirDB>()
+let current: KasirDB | null = null
+
+/** Arahkan `db` ke database toko ini (dibuat bila belum ada). Mengembalikan nama database. */
+export function openStoreDb(tenantCode: string, storeId: number): string {
+  const name = storeDbName(tenantCode, storeId)
+  let d = opened.get(name)
+  if (!d) {
+    d = new KasirDB(name)
+    opened.set(name, d)
+  }
+  current = d
+  return name
+}
+
+/**
+ * Penunjuk stabil ke database toko aktif. Kode lain tetap menulis `db.products`, `db.transaction(...)`, dll.
+ * Antarmuka di bawah gerbang aplikasi dipasang ulang (key = nama database) setiap toko berganti.
+ */
+export const db: KasirDB = new Proxy({} as KasirDB, {
+  get(_, prop) {
+    if (!current) throw new Error("Database toko belum dibuka. Masuk dulu.")
+    const v = Reflect.get(current, prop)
+    return typeof v === "function" ? v.bind(current) : v
+  },
+})

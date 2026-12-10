@@ -64,6 +64,19 @@ Rincian: [deployment.md](deployment.md).
 - `GET /api/health` memeriksa database; `TRUSTED_PROXY` agar pembatas login memakai IP klien asli di belakang proxy.
 - Skrip backup `pg_dump` dengan retensi, panduan pemulihan, dan `CORS_ORIGINS` produksi.
 
+## Tahap 7 — SaaS multi-tenant dan modul per jenis usaha (Selesai: 7a sampai 7e)
+Kasirgesit melayani banyak tenant (usaha), tiap tenant punya beberapa toko, dan pemilik platform mengatur modul yang terbuka per tenant. Ruang lingkup: hanya jenis usaha **retail**; arsitektur modul disiapkan agar restoran bisa ditambah tanpa mengubah inti. Rancangan: [architecture.md](architecture.md#multi-tenant-dan-modul-tahap-7), [data-model.md](data-model.md#multi-tenant-tahap-7), [security.md](security.md#isolasi-tenant-tahap-7), [offline-sync.md](offline-sync.md#pemisahan-data-per-toko-tahap-7).
+
+Keputusan: login dengan kode usaha; satu database bersama (`tenant_id` hanya di tabel tingkat tenant); pengguna boleh punya akses ke beberapa toko; cakupan = fondasi + konsol platform minimal (tanpa daftar mandiri dan penagihan).
+
+- **7a Skema dan tenancy** (Selesai, 2026-12-10): model `Tenant`, `UserStore`, `TenantFeature`, `PlatformUser`; paket `internal/features`; paket `internal/tenancy` (buat tenant, daftar fitur, akses toko); `TenantGuard`; `RequireFeature`; tes isolasi antar tenant. **Ikut dikerjakan di 7a** karena tak bisa dipisah (kolom `users.store_id` dihapus dan guard butuh klaim `tid`): login dengan `tenant_code`, klaim token `tid`/`aud`, `GET /api/me` bentuk baru, peran `owner` di route, dan `/api/users` versi minimal per tenant (pengguna baru diberi akses ke toko aktif). Seed admin/toko dari env dihapus; `PLATFORM_ADMIN_*` membuat platform admin (tanpa konsol sampai 7e; pada database baru, tenant dev dibuat dengan `go run ./cmd/seed-tenant` sampai 7e selesai). Diuji: `go test -p 1 ./...` (tenancy, guard, fitur, isolasi dua tenant, login). Tanpa migrasi data lama: belum ada data produksi, database dibuat ulang. **Frontend belum kompatibel**: form login belum mengirim kode usaha, jadi aplikasi web tidak bisa masuk ke backend ini sampai 7c selesai; jangan rilis 7a tanpa 7c.
+- **7b Auth dan pengelolaan** (Selesai, 2026-12-10; `switch-store` dikerjakan di 7c): `store_ids` pada `/api/users`, endpoint `/api/stores` (owner), batas `max_stores`/`max_users` ditegakkan dengan penguncian baris tenant, `PlatformAuth` dan login platform. Diuji di `tenant_test.go` (CRUD dan batas toko, akses toko dan batas pengguna, pemisahan token platform/tenant, pembatas login platform).
+- **7c Frontend perangkat** (Selesai, 2026-12-10): database Dexie per toko, form login dengan kode usaha, pemilih toko (memakai `POST /api/auth/switch-store`, ditambahkan di sini), peran `owner` di UI, penegakan fitur di menu, rute, tab, dan tombol. Diuji: `npx tsc -b`, `npm test` (48 tes), build, dan 29 skenario di Chrome (login kode usaha, dua database toko terpisah, pindah toko dan peringatan data belum terkirim, fitur dimatikan di server, login offline per usaha, kasir satu toko, transaksi nyata terkirim) pada 1280, 820, dan 390px. **Aplikasi web kini bisa dipakai lagi.** Belum diuji: tema gelap untuk komponen baru.
+- **7d Halaman owner** (Selesai): halaman Toko (`/toko`) dan Pengguna (`/pengguna`), dibuka dari kartu "Kelola usaha" di Pengaturan.
+- **7e Konsol platform** (Selesai): API `/api/platform/*` dan UI `/platform` (daftar usaha, buat usaha, ubah nama/status/batas, sakelar modul).
+
+Di luar tahap 7 (ditunda): pendaftaran tenant mandiri, paket/penagihan, katalog produk bersama antar toko, laporan gabungan lintas toko, Row-Level Security Postgres, modul restoran (meja, dapur), dan pencabutan sesi dari server.
+
 ## Sebelum dipakai di toko (belum terverifikasi)
 Bukan fitur baru; semuanya belum pernah dicoba di lingkungan nyata. Centang di sini setelah dicoba dan catat hasilnya.
 - [ ] **Pemindai barcode USB**: scan di layar Kasir dan Produk, termasuk barcode yang tidak ditemukan.
@@ -81,12 +94,12 @@ Urutan menurut manfaat untuk toko dan seberapa mungkin dibutuhkan; belum dijadwa
 | --- | --- | --- |
 | Tinggi | **Retur / void transaksi** | Salah input dan barang kembali pasti terjadi; kini tidak ada cara membatalkan transaksi. Memengaruhi laporan (omzet, laba), stok (`stock_movements`), dan sinkron offline (status `void` harus idempoten). Kolom `sales.status` sudah ada. |
 | Tinggi | **Stok opname** | Mencocokkan stok fisik dengan sistem; kini stok hanya bisa ditambah lewat barang masuk. Akan memakai `stock_movements.reason = adjustment` (sudah tercantum di [data-model.md](data-model.md)). |
-| Tinggi | **Ganti sandi mandiri dan kelola kasir** | Sandi/PIN belum bisa diubah pengguna; kasir baru belum bisa dikelola dari aplikasi. Lihat "Yang belum ada" di [security.md](security.md#yang-belum-ada-catat-sebelum-dibangun). |
+| Tinggi | **Ganti sandi mandiri dan kelola kasir** | Sandi/PIN belum bisa diubah pengguna. Kelola kasir dari aplikasi masuk tahap 7d (halaman Pengguna untuk owner); ganti sandi mandiri tetap ditunda. Lihat "Yang belum ada" di [security.md](security.md#yang-belum-ada-catat-sebelum-dibangun). |
 | Sedang | **Log aktivitas** | Menutup risiko yang diterima di [security.md](security.md): cetak ulang struk, impor produk, transaksi dengan harga yang dipilih sendiri, dan void/ubah harga tidak berjejak. |
 | Sedang | **Supplier dan PO** | Barang masuk kini tanpa data pemasok. |
 | Sedang | **Pengelolaan kategori sebagai tabel** | Kategori masih teks bebas di produk, rawan salah ketik. |
 | Rendah | **Promo, member/poin** | Tambahan untuk pelanggan; belum mendesak. |
 | Rendah | **Printer ESC/POS langsung** | `window.print()` cukup untuk MVP. |
-| Nanti | **Multi-cabang** | Kolom `store_id` sudah ada di semua tabel; tunggu toko kedua. |
+| (masuk Tahap 7) | **Multi-cabang** | Dikerjakan sebagai bagian multi-tenant tahap 7. Laporan gabungan lintas cabang dan katalog bersama tetap ditunda. |
 
 Catatan: pencabutan token/sesi dari server juga belum ada (security.md); dipertimbangkan bersama log aktivitas dan ganti sandi.

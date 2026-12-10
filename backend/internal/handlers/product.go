@@ -55,6 +55,11 @@ func storeID(r *http.Request) uint {
 	return c.StoreID
 }
 
+func tenantID(r *http.Request) uint {
+	c, _ := middleware.FromContext(r.Context())
+	return c.TenantID
+}
+
 // List: GET /api/products?q=&category=&since=<RFC3339>
 // Dengan since, produk yang dihapus ikut dikirim (deleted_at terisi) agar klien offline bisa menghapusnya.
 func (p *Product) List(w http.ResponseWriter, r *http.Request) {

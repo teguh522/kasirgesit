@@ -13,6 +13,8 @@ import { StockReport } from "@/components/pos/StockReport"
 import { DatePicker } from "@/components/pos/DatePicker"
 import { db } from "@/db/db"
 import { api } from "@/lib/api"
+import { useAuth } from "@/lib/auth"
+import { FEATURE } from "@/lib/features"
 import { formatRupiah } from "@/lib/format"
 import { METHOD_LABEL, reportCsv, reportFileName, type DailyReport } from "@/lib/reportCsv"
 import { differenceLabel } from "@/lib/shift"
@@ -65,9 +67,12 @@ const num = "num whitespace-nowrap py-2 pl-4 text-right"
 
 export function Reports() {
   const { online } = useSync()
+  const { has } = useAuth()
+  const showSales = has(FEATURE.reportsSales)
+  const showStock = has(FEATURE.reportsStock)
   const [from, setFrom] = useState(today)
   const [to, setTo] = useState(today)
-  const [tab, setTab] = useState<"sales" | "stock">("sales")
+  const [tab, setTab] = useState<"sales" | "stock">(showSales ? "sales" : "stock")
   const [reloadKey, setReloadKey] = useState(0)
   // Tempat tombol ekspor di baris Pintasan; tab Stok memasukkan tombolnya ke sini lewat portal.
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
@@ -132,7 +137,9 @@ export function Reports() {
   return (
     <div className="mx-auto grid max-w-4xl gap-5">
       <h2 className="sr-only">{tab === "sales" ? "Laporan penjualan" : "Laporan stok"}</h2>
-      <Chips label="Jenis laporan" value={tab} onChange={setTab} options={[{ id: "sales", label: "Penjualan" }, { id: "stock", label: "Stok" }]} />
+      {showSales && showStock && (
+        <Chips label="Jenis laporan" value={tab} onChange={setTab} options={[{ id: "sales", label: "Penjualan" }, { id: "stock", label: "Stok" }]} />
+      )}
       <div className="flex flex-wrap items-end gap-x-3 gap-y-4">
         <div className="grid w-full gap-1 sm:w-auto">
           <span className="text-sm font-medium">Pintasan</span>

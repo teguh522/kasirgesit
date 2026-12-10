@@ -7,11 +7,11 @@ POS web offline-first. Toko pertama: Hasna Mart.
 ```bash
 docker compose up -d db            # Postgres di localhost:5433
 cd backend
-cp .env.example .env               # isi JWT_SECRET (openssl rand -hex 32) dan ADMIN_PASSWORD
+cp .env.example .env               # isi JWT_SECRET (openssl rand -hex 32) dan PLATFORM_ADMIN_PASSWORD
 go run ./cmd/server                # http://localhost:8080 (membaca backend/.env otomatis)
 ```
 
-Saat pertama jalan, tabel dibuat otomatis (GORM AutoMigrate) dan admin pertama dibuat dari `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
+Saat pertama jalan, tabel dibuat otomatis (GORM AutoMigrate) dan platform admin dibuat dari `PLATFORM_ADMIN_USERNAME` / `PLATFORM_ADMIN_PASSWORD`. Login memakai kode usaha + username + sandi. Bila database dev lama (skema satu-toko) masih ada, buang dulu: `docker compose down -v && docker compose up -d db`. Database baru belum punya tenant: untuk pengembangan buat satu dengan `go run ./cmd/seed-tenant -password '...'` (lihat [dev-workflow.md](backend/doc/dev-workflow.md#tenant-untuk-pengembangan-cmdseed-tenant)); konsol platform untuk membuat tenant menyusul di tahap 7e.
 
 ## Jalankan frontend (pengembangan)
 
@@ -28,7 +28,7 @@ Tampilan mengikuti design system Kasirgesit: token ada di `frontend/src/index.cs
 ## Produksi (Docker)
 
 ```bash
-cp .env.example .env        # isi DOMAIN, POSTGRES_PASSWORD, JWT_SECRET, ADMIN_PASSWORD
+cp .env.example .env        # isi DOMAIN, POSTGRES_PASSWORD, JWT_SECRET, PLATFORM_ADMIN_PASSWORD
 docker compose -f docker-compose.prod.yml up -d --build
 ./scripts/backup.sh         # backup database (jadwalkan lewat cron)
 ```

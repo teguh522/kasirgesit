@@ -15,6 +15,7 @@ import (
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/middleware"
 	"kasirgesit/internal/models"
+	"kasirgesit/internal/tenancy"
 )
 
 // Kontrak lengkap: backend/doc/api.md (POST /api/sync/transactions).
@@ -122,8 +123,8 @@ func (h *Sync) Transactions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Sync) cashierSet(storeID uint) (map[string]bool, error) {
-	var ids []string
-	if err := h.DB.Model(&models.User{}).Where("store_id = ?", storeID).Pluck("id", &ids).Error; err != nil {
+	ids, err := tenancy.StoreUserIDs(h.DB, storeID)
+	if err != nil {
 		return nil, err
 	}
 	set := make(map[string]bool, len(ids))

@@ -121,7 +121,8 @@ func TestShift_RejectsUnknownCashierAndOtherStoreID(t *testing.T) {
 
 	// ID yang sudah dimiliki toko 2 tidak boleh bocor sebagai "duplicate".
 	other := uuid.NewString()
-	e.db.Create(&models.User{ID: other, StoreID: 2, Username: "z", Name: "Z", Role: models.RoleCashier, PasswordHash: "x", Active: true})
+	e.db.Create(&models.User{ID: other, TenantID: 2, Username: "z", Name: "Z", Role: models.RoleCashier, PasswordHash: "x", Active: true})
+	e.db.Create(&models.UserStore{UserID: other, StoreID: 2})
 	s2 := okShift(other)
 	_, out, _ = e.postShifts(e.token(other, models.RoleCashier, 2), shiftReq(s2))
 	want(t, out.Results[0], statusCreated)
@@ -178,7 +179,8 @@ func TestSale_WithShiftRules(t *testing.T) {
 
 	// Shift milik toko lain tidak dikenali.
 	other := uuid.NewString()
-	e.db.Create(&models.User{ID: other, StoreID: 2, Username: "z", Name: "Z", Role: models.RoleCashier, PasswordHash: "x", Active: true})
+	e.db.Create(&models.User{ID: other, TenantID: 2, Username: "z", Name: "Z", Role: models.RoleCashier, PasswordHash: "x", Active: true})
+	e.db.Create(&models.UserStore{UserID: other, StoreID: 2})
 	sh2 := okShift(other)
 	e.postShifts(e.token(other, models.RoleCashier, 2), shiftReq(sh2))
 	s2 := e.sale("UABY-20261210-0002", e.cashier)

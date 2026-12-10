@@ -24,7 +24,7 @@ type storeInput struct {
 // Get mengembalikan profil toko (nama, alamat, catatan kaki struk).
 func (s *Store) Get(w http.ResponseWriter, r *http.Request) {
 	var store models.Store
-	if err := s.DB.First(&store, storeID(r)).Error; err != nil {
+	if err := s.DB.Where("id = ? AND tenant_id = ?", storeID(r), tenantID(r)).First(&store).Error; err != nil {
 		notFoundOrFail(w, err)
 		return
 	}
@@ -53,7 +53,7 @@ func (s *Store) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var store models.Store
-	if err := s.DB.First(&store, storeID(r)).Error; err != nil {
+	if err := s.DB.Where("id = ? AND tenant_id = ?", storeID(r), tenantID(r)).First(&store).Error; err != nil {
 		notFoundOrFail(w, err)
 		return
 	}

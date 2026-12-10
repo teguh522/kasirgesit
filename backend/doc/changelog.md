@@ -2,6 +2,31 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-10 — Tahap 7b, 7d, 7e: pengelolaan toko dan pengguna, halaman owner, konsol platform (Selesai)
+- 7b: `GET/POST/PUT /api/stores` (owner), `store_ids` pada `/api/users`, batas `max_stores`/`max_users` ditegakkan (`409`), `PlatformAuth` dan `POST /api/platform/auth/login`. 7e: `/api/platform/*` (katalog fitur, tenant, status, batas, modul). 7d dan 7e juga memuat UI: halaman `/toko` dan `/pengguna` (owner), konsol `/platform`.
+- Diuji: `go test -p 1 ./...` (CRUD dan batas toko, akses toko dan batas pengguna, pemisahan token platform/tenant, siklus hidup tenant, pembatas login platform), `tsc`, 48 tes frontend, build, dan 34 skenario Chrome (buat usaha di konsol, halaman Toko dan Pengguna, batas, kasir hanya toko yang diizinkan, matikan modul, tangguhkan dan aktifkan kembali) dengan tangkapan layar 1280 dan 390px. Hasil akhir berbeda dari rencana: halaman Toko dan Pengguna dibuka dari kartu "Kelola usaha" di Pengaturan (bukan menu utama), dan `GET /api/stores` hanya untuk owner. Belum diuji: tema gelap halaman baru.
+- Dampak ke tim: tidak ada perubahan skema. Setelah 7e, tenant dibuat lewat konsol (`cmd/seed-tenant` tetap ada untuk dev).
+
+### 2026-12-10 — Tahap 7c: frontend perangkat multi-tenant (Selesai)
+- Login dengan kode usaha; database Dexie dipisah per toko (`kasirgesit-<kodeusaha>-<storeId>`) ditambah database perangkat untuk kredensial; kode perangkat pindah ke `localStorage` (`kg.device`); pemilih toko di header dengan peringatan transaksi belum terkirim; peran `owner` diperlakukan seperti admin di UI; menu, rute, tab Laporan, tombol Barang masuk dan Impor mengikuti fitur tenant (`lib/features.ts`).
+- Backend: `POST /api/auth/switch-store` (rencana 7b) ikut dikerjakan karena pemilih toko membutuhkannya (tes: pindah toko, toko tenant lain 404, toko nonaktif 403, kasir hanya toko yang diizinkan, tenant ditangguhkan 403).
+- Hasil akhir berbeda dari rencana: tombol pemilih toko berbentuk Popover (bukan Select), dan di HP kontrol header turun ke baris kedua untuk pengguna multi-toko. Aplikasi web bisa masuk lagi ke backend tahap 7.
+- Dampak ke tim: data lokal lama (database `kasirgesit`) tidak dimigrasi dan tidak dipakai lagi. Dokumen diubah: offline-sync.md, api.md, roadmap.md.
+
+### 2026-12-10 — Perintah seed tenant untuk pengembangan (Selesai)
+- `backend/cmd/seed-tenant`: membuat satu tenant, toko, dan owner pada database dev lewat `tenancy.CreateTenant` (idempoten, menolak host database non-lokal tanpa `-force`). Hanya alat pengembangan; tidak ada perubahan API atau skema. `pgx/v5` kini dependensi langsung (dipakai membaca host dari `DB_DSN`). Dokumen diubah: dev-workflow.md, roadmap.md, README.md.
+
+### 2026-12-10 — Hapus migrasi data lama dan LEGACY_TENANT_CODE (Selesai)
+- Belum ada data produksi, jadi langkah `tenancy_v1`, tabel `schema_versions`, runner migrasi, dan env `LEGACY_TENANT_CODE` dihapus; rencana migrasi data lokal perangkat lama (Dexie) dibatalkan. Database dibuat ulang saat rilis tahap 7. Dokumen diubah: data-model.md, offline-sync.md, deployment.md, dev-workflow.md, roadmap.md, README.md.
+- Dampak ke tim: database dev lama (skema satu-toko) harus dibuang: `docker compose down -v && docker compose up -d db`.
+
+### 2026-12-10 — Tahap 7: SaaS multi-tenant dan modul per jenis usaha (Berjalan; 7a Selesai)
+- Rancangan: tenant (usaha) → banyak toko; peran baru `owner`; login dengan kode usaha; satu database dengan `tenant_id` hanya di tabel tingkat tenant (data operasional tetap `store_id`); `TenantGuard` dan token `tid`/`aud`; modul/fitur per tenant dengan katalog di kode (`internal/features`, `lib/features.ts`), preset per jenis usaha (hanya `retail` sekarang), `RequireFeature` di server dan penyembunyian menu di klien; Dexie dipisah per toko dengan migrasi perangkat lama; konsol platform `/platform` untuk membuat tenant, mengatur batas, status, dan modul.
+- Tabel baru: `tenants`, `user_stores`, `tenant_features`, `platform_users`. Kolom baru: `stores.tenant_id`, `stores.active`, `users.tenant_id`; `users.store_id` **dihapus**.
+- Endpoint baru: `POST /api/auth/switch-store`, `/api/stores`, `/api/platform/*`. Berubah: `POST /api/auth/login` (wajib `tenant_code`, response memuat `tenant`, `stores`, `features`), `GET /api/me`, `/api/users` (owner, `store_ids`), endpoint restock/import/laporan mendapat pemeriksaan fitur.
+- Dampak ke tim: **tanpa migrasi data** (belum ada data produksi): database dibuat ulang (dev: `docker compose down -v`). Env baru `PLATFORM_ADMIN_USERNAME`, `PLATFORM_ADMIN_PASSWORD`; `ADMIN_*` dan `STORE_NAME` dihapus. Pengguna masuk dengan kode usaha; tenant pertama dibuat lewat konsol platform (7e).
+- Kode per sub-tahap 7a-7e. **7a (Selesai):** paket `features`, `tenancy`, `testutil`; model tenant; `TenantGuard`, `RequireFeature`, klaim `tid`/`aud`; login dengan `tenant_code`; peran `owner`; env `PLATFORM_ADMIN_*` menggantikan `ADMIN_*` dan `STORE_NAME` (termasuk `docker-compose.prod.yml` dan `.env.example`). Bug yang ditemukan tes: GORM mengganti nilai 0 dengan default kolom saat insert, sehingga batas tenant "0 = tanpa batas" menjadi 1 dan 5; diperbaiki lewat `tenancy.SetLimits`. **Frontend belum kompatibel dengan backend 7a** (login belum mengirim kode usaha) sampai 7c. Tes DB kini wajib `go test -p 1`. 7a juga memuat login `tenant_code`, klaim token baru, `/api/me` baru, dan `/api/users` minimal per tenant (lihat roadmap.md). Dokumen diubah: architecture.md, data-model.md, api.md, security.md, offline-sync.md, frontend.md, deployment.md, roadmap.md, README.md, ../../CLAUDE.md.
+
 ### 2026-12-10 — Meta SEO di index.html (Selesai)
 - Judul, meta description (berisi slogan dan kata kunci), canonical, Open Graph, dan Twitter card di `frontend/index.html`. Hanya frontend; tidak ada perubahan API. Dokumen diubah: frontend.md.
 

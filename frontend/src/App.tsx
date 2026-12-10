@@ -1,26 +1,34 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom"
 
 import { Toaster } from "@/components/ui/sonner"
 import { AppShell } from "@/components/pos/AppShell"
 import { AuthProvider, useAuth } from "@/lib/auth"
+import { FEATURE } from "@/lib/features"
 import { SyncProvider } from "@/sync/SyncProvider"
 import { Cashier } from "@/pages/Cashier"
 import { Login } from "@/pages/Login"
 import { Products } from "@/pages/Products"
 import { Reports } from "@/pages/Reports"
 import { Settings } from "@/pages/Settings"
+import { Stores } from "@/pages/Stores"
+import { Users } from "@/pages/Users"
+import { Platform } from "@/pages/Platform"
 
 function Gate() {
-  const { user } = useAuth()
-  if (!user) return <Login />
+  const { user, session, dbName, isAdmin, has } = useAuth()
+  if (!user || !session || !dbName) return <Login />
+  const canReport = isAdmin && (has(FEATURE.reportsSales) || has(FEATURE.reportsStock))
   return (
-    <SyncProvider>
+    // key = nama database toko: ganti toko memasang ulang seluruh antarmuka agar semua kueri memakai database baru.
+    <SyncProvider key={dbName}>
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<Cashier />} />
           <Route path="produk" element={<Products />} />
-          <Route path="laporan" element={user.role === "admin" ? <Reports /> : <Navigate to="/" replace />} />
+          <Route path="laporan" element={canReport ? <Reports /> : <Navigate to="/" replace />} />
           <Route path="pengaturan" element={<Settings />} />
+          <Route path="toko" element={<Stores />} />
+          <Route path="pengguna" element={<Users />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
@@ -28,13 +36,24 @@ function Gate() {
   )
 }
 
-export default function App() {
+/** Konsol platform (/platform) berdiri sendiri: tanpa sesi tenant, tanpa Dexie, hanya online. */
+function Root() {
+  const { pathname } = useLocation()
+  if (pathname === "/platform" || pathname.startsWith("/platform/")) return <Platform />
   return (
     <AuthProvider>
+      <Gate />
+    </AuthProvider>
+  )
+}
+
+export default function App() {
+  return (
+    <>
       <BrowserRouter>
-        <Gate />
+        <Root />
       </BrowserRouter>
       <Toaster position="top-center" />
-    </AuthProvider>
+    </>
   )
 }
