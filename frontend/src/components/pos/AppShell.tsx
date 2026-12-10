@@ -1,0 +1,123 @@
+import { NavLink, Outlet } from "react-router-dom"
+import { useLiveQuery } from "dexie-react-hooks"
+import { BarChart3, Clock, LogOut, Moon, Package, RefreshCw, Settings, ShoppingCart, Sun } from "lucide-react"
+
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { ConnectionBadge } from "@/components/pos/StatusBadge"
+import { db } from "@/db/db"
+import { useAuth } from "@/lib/auth"
+import { useTheme } from "@/hooks/useTheme"
+import { readStoreProfile, useSync } from "@/sync/SyncProvider"
+import { cn } from "@/lib/utils"
+
+const NAV = [
+  { to: "/", label: "Kasir", icon: ShoppingCart, end: true },
+  { to: "/produk", label: "Produk", icon: Package },
+  { to: "/laporan", label: "Laporan", icon: BarChart3 },
+  { to: "/pengaturan", label: "Pengaturan", icon: Settings },
+]
+
+function NavItem({ item, bottom }: { item: (typeof NAV)[number]; bottom?: boolean }) {
+  return (
+    <NavLink
+      to={item.to}
+      end={item.end}
+      className={({ isActive }) =>
+        cn(
+          "flex flex-col items-center justify-center gap-1 rounded-md text-xs font-semibold transition-colors duration-150",
+          bottom ? "min-h-touch flex-1" : "min-h-16 w-full px-1",
+          isActive ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        )
+      }
+    >
+      <item.icon className="size-5" strokeWidth={1.75} aria-hidden />
+      {item.label}
+    </NavLink>
+  )
+}
+
+export function AppShell() {
+  const { user, logout, needsOnlineLogin } = useAuth()
+  const { online, syncing, lastError, syncNow } = useSync()
+  const [theme, setTheme] = useTheme()
+  const store = useLiveQuery(readStoreProfile, [], undefined)
+  const pendingSales = useLiveQuery(() => db.sales.where("sync_status").equals("pending").count(), [], 0)
+
+  return (
+    <div className="min-h-dvh bg-background lg:pl-[88px]">
+      <nav
+        aria-label="Menu utama"
+        className="fixed inset-y-0 left-0 z-30 hidden w-[88px] flex-col gap-2 border-r bg-card p-2 lg:flex"
+      >
+        <div className="grid h-14 place-items-center text-base font-extrabold text-primary-text" aria-hidden>
+          KG
+        </div>
+        {NAV.map((i) => (
+          <NavItem key={i.to} item={i} />
+        ))}
+      </nav>
+
+      <header className="sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-card px-4 py-3 lg:px-6">
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-lg font-bold leading-6">{store?.name ?? "Kasirgesit"}</h1>
+          <p className="truncate text-xs font-medium text-muted-foreground">
+            {user?.role === "admin" ? "Admin" : "Kasir"}: {user?.name}
+          </p>
+        </div>
+        <ConnectionBadge online={online} />
+        {pendingSales > 0 && (
+          <Badge variant="info">
+            <Clock /> {pendingSales} belum terkirim
+          </Badge>
+        )}
+        <Button
+          variant="secondary"
+          size="icon"
+          aria-label="Sinkronkan sekarang"
+          title="Sinkronkan sekarang"
+          disabled={!online || syncing || needsOnlineLogin}
+          onClick={() => void syncNow()}
+        >
+          <RefreshCw className={cn(syncing && "animate-spin")} strokeWidth={1.75} />
+        </Button>
+        <Button
+          variant="secondary"
+          size="icon"
+          aria-label={theme === "dark" ? "Pakai tema terang" : "Pakai tema gelap"}
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+        >
+          {theme === "dark" ? <Sun strokeWidth={1.75} /> : <Moon strokeWidth={1.75} />}
+        </Button>
+        <Button variant="secondary" aria-label="Keluar" className="max-sm:size-control max-sm:px-0" onClick={logout}>
+          <LogOut strokeWidth={1.75} />
+          <span className="max-sm:hidden">Keluar</span>
+        </Button>
+      </header>
+
+      {needsOnlineLogin && (
+        <div role="status" className="border-b bg-warning-soft px-4 py-2 text-sm font-medium text-warning lg:px-6">
+          Anda masuk tanpa internet, jadi data belum bisa disinkronkan. Keluar lalu masuk lagi saat internet tersedia.
+        </div>
+      )}
+      {lastError && online && !needsOnlineLogin && (
+        <div role="alert" className="border-b bg-accent px-4 py-2 text-sm font-medium text-destructive lg:px-6">
+          Sinkronisasi gagal: {lastError}
+        </div>
+      )}
+
+      <main className="px-4 pb-24 pt-5 lg:px-6 lg:pb-8">
+        <Outlet />
+      </main>
+
+      <nav
+        aria-label="Menu utama"
+        className="fixed inset-x-0 bottom-0 z-30 flex gap-1 border-t bg-card p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
+      >
+        {NAV.map((i) => (
+          <NavItem key={i.to} item={i} bottom />
+        ))}
+      </nav>
+    </div>
+  )
+}

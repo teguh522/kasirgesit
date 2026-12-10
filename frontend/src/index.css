@@ -1,0 +1,226 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/plus-jakarta-sans";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Token Kasirgesit (design system) -> variabel shadcn.
+ * Sumber nilai: project/tokens.json di design system. Jangan ubah nilai tanpa mengubah sumbernya.
+ */
+:root {
+  --bg: #faf7f7;
+  --surface: #ffffff;
+  --surface-sunken: #f3eeee;
+  --ink: #241a1b;
+  --ink-muted: #6b5c5e;
+  --line: #e6dddd;
+  --line-strong: #8f7f81;
+  --primary: #b4141e;
+  --primary-hover: #94101a;
+  --on-primary: #ffffff;
+  --primary-soft: #fcebec;
+  --primary-text: #a8121c;
+  --success: #17693d;
+  --success-soft: #e6f4ec;
+  --warning: #8a5300;
+  --warning-soft: #fff3d6;
+  --info: #1d5a96;
+  --info-soft: #e8f1fa;
+  --shadow-card: 0 1px 2px rgba(36, 26, 27, 0.06);
+  --shadow-pop: 0 12px 32px rgba(36, 26, 27, 0.16);
+  --size-touch: 48px;
+  --size-control: 40px;
+}
+
+:root[data-theme="dark"],
+.dark {
+  --bg: #161112;
+  --surface: #1f1819;
+  --surface-sunken: #2a2122;
+  --ink: #f5eded;
+  --ink-muted: #bbaaac;
+  --line: #382d2e;
+  --line-strong: #8a7779;
+  --primary: #c61f2a;
+  --primary-hover: #d93540;
+  --on-primary: #ffffff;
+  --primary-soft: #3a1a1d;
+  --primary-text: #ff8a8f;
+  --success: #6fd49b;
+  --success-soft: #15301f;
+  --warning: #f2bc57;
+  --warning-soft: #35280d;
+  --info: #8dc0f2;
+  --info-soft: #142a40;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+:root {
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary-foreground: var(--on-primary);
+  --secondary: var(--surface-sunken);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface-sunken);
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--primary-soft);
+  --accent-foreground: var(--primary-text);
+  --destructive: var(--primary-text);
+  --border: var(--line);
+  --input: var(--line-strong);
+  --ring: var(--ink);
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--on-primary);
+  --sidebar-accent: var(--primary-soft);
+  --sidebar-accent-foreground: var(--primary-text);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--ink);
+}
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Warna tambahan dari design system */
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-text: var(--primary-text);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-line-strong: var(--line-strong);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+
+  /* Radius: sm 6, md 10, lg 16 (kartu, dialog) */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-pill: 999px;
+
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+}
+
+@utility h-touch {
+  height: var(--size-touch);
+}
+@utility min-h-touch {
+  min-height: var(--size-touch);
+}
+@utility h-control {
+  height: var(--size-control);
+}
+/* Angka uang: lebar digit sama, rata di tabel. */
+@utility num {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-size: 15px;
+    line-height: 22px;
+    overscroll-behavior-y: none;
+  }
+  /* Fokus keyboard: garis 2px, offset 2px. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Struk: disembunyikan di layar, satu-satunya yang tercetak saat window.print(). */
+.receipt-print {
+  display: none;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #000;
+  background: #fff;
+}
+.receipt-print hr {
+  border: 0;
+  border-top: 1px dashed #000;
+  margin: 6px 0;
+}
+.receipt-print .receipt-center {
+  text-align: center;
+}
+.receipt-print .receipt-bold {
+  font-weight: 700;
+}
+.receipt-print .receipt-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.receipt-print .receipt-item {
+  margin-bottom: 2px;
+}
+@media print {
+  @page {
+    margin: 0;
+  }
+  body > *:not(.receipt-print) {
+    display: none !important;
+  }
+  .receipt-print {
+    display: block;
+    margin: 0;
+    padding: 2mm 0;
+  }
+}

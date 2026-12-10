@@ -1,0 +1,18 @@
+# Database lokal untuk pengembangan Kasirgesit.
+# Port 5433 dipilih agar tidak bentrok dengan Postgres lain di mesin ini.
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: kasirgesit_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kasirgesit
+      POSTGRES_PASSWORD: kasirgesit
+      POSTGRES_DB: kasirgesit
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - kasirgesit_pgdata:/var/lib/postgresql/data
+
+volumes:
+  kasirgesit_pgdata:
