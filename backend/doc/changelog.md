@@ -2,6 +2,15 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-10 — Meta SEO di index.html (Selesai)
+- Judul, meta description (berisi slogan dan kata kunci), canonical, Open Graph, dan Twitter card di `frontend/index.html`. Hanya frontend; tidak ada perubahan API. Dokumen diubah: frontend.md.
+
+### 2026-12-10 — Slogan "Kasirnya gesit, tokonya laris" (Selesai)
+- Slogan tampil di halaman Login di bawah logo, serta di meta description dan description manifest PWA. Satu konstanta (`lib/brand.ts`). Hanya frontend; tidak ada perubahan API. Dokumen diubah: frontend.md.
+
+### 2026-12-10 — Roadmap: daftar verifikasi dan prioritas fitur ditunda (Selesai)
+- roadmap.md: bagian **Sebelum dipakai di toko** (daftar centang uji lapangan yang belum dilakukan) dan **Ditunda** menjadi tabel berprioritas dengan alasan dan dampak. Hanya dokumen; tidak ada perubahan kode. Dokumen diubah: roadmap.md.
+
 ### 2026-12-10 — Rapikan menu Laporan di HP (Selesai)
 - Header Laporan di layar < 640px ditata ulang (chip, pintasan, Dari/Sampai, Muat, Cetak/Unduh berbentuk kolom rapi, tanpa geser horizontal); `DatePicker` menampilkan tanggal singkat di HP. Hanya frontend. Dokumen diubah: frontend.md.
 

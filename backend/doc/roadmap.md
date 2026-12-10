@@ -64,5 +64,29 @@ Rincian: [deployment.md](deployment.md).
 - `GET /api/health` memeriksa database; `TRUSTED_PROXY` agar pembatas login memakai IP klien asli di belakang proxy.
 - Skrip backup `pg_dump` dengan retensi, panduan pemulihan, dan `CORS_ORIGINS` produksi.
 
+## Sebelum dipakai di toko (belum terverifikasi)
+Bukan fitur baru; semuanya belum pernah dicoba di lingkungan nyata. Centang di sini setelah dicoba dan catat hasilnya.
+- [ ] **Pemindai barcode USB**: scan di layar Kasir dan Produk, termasuk barcode yang tidak ditemukan.
+- [ ] **Printer thermal 58/80 mm**: cetak struk dan cetak ulang dari `window.print()`; cek lebar kertas, pemotongan, dan margin ([frontend.md](frontend.md)).
+- [ ] **Pemasangan PWA di HP kasir**: tambah ke layar utama, buka tanpa internet, transaksi offline lalu sinkron.
+- [ ] **HTTPS dengan certbot** di server nyata ([deployment.md](deployment.md#langkah-pertama-server-baru)); nginx dan `TRUSTED_PROXY` benar.
+- [ ] **Backup terjadwal (cron)** berjalan dan satu kali **pemulihan** dicoba ([deployment.md](deployment.md#backup-dan-pemulihan)).
+- [ ] **Rilis ulang yang mengubah skema** pada database berisi data (AutoMigrate tidak merusak data) ([deployment.md](deployment.md#memperbarui-rilis-baru)).
+- [ ] **Pelatihan kasir**: satu shift terbuka per perangkat; transaksi baru masuk laporan setelah terkirim (online); status "belum terkirim" dan "gagal dikirim".
+
 ## Ditunda (setelah MVP)
-Supplier/PO, stok opname, member/poin, retur/void, promo, multi-cabang (kolom `store_id` sudah siap), printer ESC/POS langsung, pengelolaan kategori sebagai tabel, ganti sandi mandiri, log aktivitas.
+Urutan menurut manfaat untuk toko dan seberapa mungkin dibutuhkan; belum dijadwalkan. Bila dikerjakan, dokumen terkait diperbarui lebih dulu (aturan di [CLAUDE.md](../../CLAUDE.md)).
+
+| Prioritas | Fitur | Alasan dan dampak |
+| --- | --- | --- |
+| Tinggi | **Retur / void transaksi** | Salah input dan barang kembali pasti terjadi; kini tidak ada cara membatalkan transaksi. Memengaruhi laporan (omzet, laba), stok (`stock_movements`), dan sinkron offline (status `void` harus idempoten). Kolom `sales.status` sudah ada. |
+| Tinggi | **Stok opname** | Mencocokkan stok fisik dengan sistem; kini stok hanya bisa ditambah lewat barang masuk. Akan memakai `stock_movements.reason = adjustment` (sudah tercantum di [data-model.md](data-model.md)). |
+| Tinggi | **Ganti sandi mandiri dan kelola kasir** | Sandi/PIN belum bisa diubah pengguna; kasir baru belum bisa dikelola dari aplikasi. Lihat "Yang belum ada" di [security.md](security.md#yang-belum-ada-catat-sebelum-dibangun). |
+| Sedang | **Log aktivitas** | Menutup risiko yang diterima di [security.md](security.md): cetak ulang struk, impor produk, transaksi dengan harga yang dipilih sendiri, dan void/ubah harga tidak berjejak. |
+| Sedang | **Supplier dan PO** | Barang masuk kini tanpa data pemasok. |
+| Sedang | **Pengelolaan kategori sebagai tabel** | Kategori masih teks bebas di produk, rawan salah ketik. |
+| Rendah | **Promo, member/poin** | Tambahan untuk pelanggan; belum mendesak. |
+| Rendah | **Printer ESC/POS langsung** | `window.print()` cukup untuk MVP. |
+| Nanti | **Multi-cabang** | Kolom `store_id` sudah ada di semua tabel; tunggu toko kedua. |
+
+Catatan: pencabutan token/sesi dari server juga belum ada (security.md); dipertimbangkan bersama log aktivitas dan ganti sandi.

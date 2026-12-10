@@ -14,7 +14,7 @@ export default defineConfig({
       manifest: {
         name: 'KasirGesit',
         short_name: 'KasirGesit',
-        description: 'Aplikasi kasir yang tetap jalan saat internet mati.',
+        description: 'Kasirnya gesit, tokonya laris. Aplikasi kasir yang tetap jalan saat internet mati.',
         lang: 'id',
         start_url: '/',
         display: 'standalone',
