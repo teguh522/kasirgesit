@@ -40,7 +40,6 @@ export function Login() {
             <LogoWordmark className="h-10" />
           </h1>
           <p className="mt-2 text-lg font-bold">{SLOGAN}</p>
-          <p className="mt-1 text-muted-foreground">Masuk untuk mulai berjualan.</p>
         </div>
         <Card className="shadow-card">
           <CardContent>
