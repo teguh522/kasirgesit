@@ -8,6 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"kasirgesit/internal/audit"
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/models"
 )
@@ -151,5 +152,7 @@ func (p *Product) Import(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "Gagal mengimpor produk. Tidak ada yang tersimpan. Coba lagi.")
 		return
 	}
+	audit.Record(p.DB, r, audit.Entry{Action: audit.ProductImport, EntityType: "product",
+		Summary: fmt.Sprintf("Impor produk dari CSV: %d produk baru, %d produk diperbarui.", created, updated)})
 	httpx.JSON(w, http.StatusOK, map[string]int{"created": created, "updated": updated})
 }

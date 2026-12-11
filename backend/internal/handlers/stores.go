@@ -1,13 +1,16 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"kasirgesit/internal/audit"
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/models"
 )
@@ -90,6 +93,8 @@ func (s *Stores) Create(w http.ResponseWriter, r *http.Request) {
 	case limited:
 		httpx.Error(w, http.StatusConflict, msgStoreLimit)
 	default:
+		audit.Record(s.DB, r, audit.Entry{Action: audit.BranchCreate, EntityType: "store", EntityID: strconv.FormatUint(uint64(store.ID), 10),
+			Summary: fmt.Sprintf("Menambah toko %s.", store.Name)})
 		httpx.JSON(w, http.StatusCreated, store)
 	}
 }
@@ -103,7 +108,7 @@ func (s *Stores) Update(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusUnprocessableEntity, msg)
 		return
 	}
-	var store models.Store
+	var store, before models.Store
 	conflict := ""
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
 		t, err := lockTenant(tx, tenantID(r))
@@ -113,6 +118,7 @@ func (s *Stores) Update(w http.ResponseWriter, r *http.Request) {
 		if err := tx.Where("id = ? AND tenant_id = ?", r.PathValue("id"), t.ID).First(&store).Error; err != nil {
 			return err
 		}
+		before = store
 		if in.Active != nil && *in.Active != store.Active {
 			var n int64
 			if err := tx.Model(&models.Store{}).Where("tenant_id = ? AND active = ? AND id <> ?", t.ID, true, store.ID).Count(&n).Error; err != nil {
@@ -137,6 +143,21 @@ func (s *Stores) Update(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		notFoundOrFail(w, err)
 	default:
+		active := func(v bool) string {
+			if v {
+				return "aktif"
+			}
+			return "nonaktif"
+		}
+		if diff := audit.Join(
+			audit.Change("nama", before.Name, store.Name),
+			audit.Change("alamat", orDash(before.Address), orDash(store.Address)),
+			audit.Change("catatan kaki", orDash(before.Footer), orDash(store.Footer)),
+			audit.Change("status", active(before.Active), active(store.Active)),
+		); diff != "" {
+			audit.Record(s.DB, r, audit.Entry{Action: audit.BranchUpdate, EntityType: "store", EntityID: strconv.FormatUint(uint64(store.ID), 10),
+				Summary: fmt.Sprintf("Mengubah toko %s: %s.", before.Name, diff)})
+		}
 		httpx.JSON(w, http.StatusOK, store)
 	}
 }

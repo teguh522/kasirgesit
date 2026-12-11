@@ -9,6 +9,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"kasirgesit/internal/audit"
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/models"
 )
@@ -65,6 +66,11 @@ func (p *Product) Restock(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case err == nil:
+		sum := fmt.Sprintf("Barang masuk %s: +%d (stok %d menjadi %d)", out.Name, in.Qty, out.Stock-in.Qty, out.Stock)
+		if in.CostPrice != nil {
+			sum += ", harga beli " + audit.Rp(*in.CostPrice)
+		}
+		audit.Record(p.DB, r, audit.Entry{Action: audit.ProductRestock, EntityType: "product", EntityID: id, Summary: sum + "."})
 		httpx.JSON(w, http.StatusOK, out)
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		httpx.Error(w, http.StatusNotFound, "Produk tidak ditemukan. Mungkin sudah dihapus. Muat ulang halaman.")

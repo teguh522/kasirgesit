@@ -118,6 +118,13 @@ Keranjang kasir yang belum dibayar disimpan ke IndexedDB (`meta`, kunci `cart.ac
 ## Tahap 14 — Kategori rapi (Selesai)
 Versi ringan dari "Pengelolaan kategori sebagai tabel": kategori tetap teks di produk, tetapi server merapikannya agar salah ketik dan beda huruf besar tidak memecah kategori. Rancangan: [api.md](api.md), [data-model.md](data-model.md). Pembersihan kategori lama dilakukan dengan mengubah produknya (form sudah menyarankan kategori yang ada). Tabel kategori, ganti nama massal, dan gabung kategori tetap ditunda.
 
+## Tahap 15 — Log aktivitas (Selesai)
+Server mencatat tindakan sensitif dan owner membacanya. Rancangan: [api.md](api.md#log-aktivitas-tahap-15), [data-model.md](data-model.md#log-aktivitas-tahap-15), [security.md](security.md#log-aktivitas-tahap-15), [frontend.md](frontend.md#log-aktivitas-tahap-15).
+
+- **15a Backend** (Selesai, 2026-12-12): tabel `activity_logs`, paket `audit`, pemanggilan di handler, `GET /api/activity-logs`, tes.
+- **15b Frontend** (Selesai, 2026-12-12): halaman `/aktivitas` (owner), tautan di Pengaturan.
+- Di luar tahap 15 (ditunda): log cetak ulang struk (perangkat), log login, pencabutan token/sesi, pemangkasan log lama, ekspor log.
+
 ## Sebelum dipakai di toko (belum terverifikasi)
 Bukan fitur baru; semuanya belum pernah dicoba di lingkungan nyata. Centang di sini setelah dicoba dan catat hasilnya.
 - [ ] **Pemindai barcode USB**: scan di layar Kasir dan Produk, termasuk barcode yang tidak ditemukan.
@@ -136,7 +143,7 @@ Urutan menurut manfaat untuk toko dan seberapa mungkin dibutuhkan; belum dijadwa
 | (masuk Tahap 11) | **Retur / void transaksi** | Dikerjakan sebagai Tahap 11 (retur per barang oleh admin, online). Retur oleh kasir/offline dan penukaran barang tetap ditunda. |
 | (masuk Tahap 10) | **Stok opname** | Dikerjakan sebagai Tahap 10 (sesi opname). Koreksi cepat per produk tanpa sesi tetap ditunda. |
 | (masuk Tahap 12) | **Ganti sandi mandiri dan kelola kasir** | Kelola kasir sudah ada (tahap 7d, halaman Pengguna); ganti sandi mandiri dikerjakan sebagai Tahap 12. Pencabutan token dan "lupa sandi" tetap ditunda. Lihat "Yang belum ada" di [security.md](security.md#yang-belum-ada-catat-sebelum-dibangun). |
-| Sedang | **Log aktivitas** | Menutup risiko yang diterima di [security.md](security.md): cetak ulang struk, impor produk, transaksi dengan harga yang dipilih sendiri, dan void/ubah harga tidak berjejak. |
+| (masuk Tahap 15) | **Log aktivitas** (versi server) | Menutup risiko yang diterima di [security.md](security.md): cetak ulang struk, impor produk, transaksi dengan harga yang dipilih sendiri, dan void/ubah harga tidak berjejak. |
 | (masuk Tahap 8) | **Supplier dan PO** | Dikerjakan sebagai Tahap 8. Hutang/pembayaran supplier dan retur ke supplier tetap ditunda. |
 | Sedang | **Pengelolaan kategori sebagai tabel** | Versi ringan (rapikan teks di server) dikerjakan sebagai Tahap 14. Tabel kategori, ganti nama massal, dan gabung kategori tetap ditunda. |
 | Rendah | **Promo, member/poin** | Tambahan untuk pelanggan; belum mendesak. |

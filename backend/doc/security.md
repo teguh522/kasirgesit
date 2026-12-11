@@ -117,7 +117,13 @@ Produksi wajib HTTPS (sertifikat dan blok TLS ditulis `certbot --nginx` di serve
 - Risiko yang diterima: token lama (maks 8 jam) dan perangkat lain yang sedang masuk tetap berlaku setelah sandi diganti; login offline di perangkat lain tetap menerima sandi lama sampai perangkat itu login online sekali lagi (hash lokal hanya diperbarui di perangkat yang mengganti). Tuntas bersama pencabutan token.
 - Pemilik yang lupa sandi masih dibantu platform admin; admin/kasir dibantu owner lewat halaman Pengguna.
 
+## Log aktivitas (tahap 15)
+- Server mencatat tindakan sensitif (produk, harga, stok, impor, PO, opname, retur, pengguna, toko, ganti sandi) ke `activity_logs` dengan pelaku, peran, toko, dan waktu dari **token**, bukan dari input klien. Daftar tindakan: [api.md](api.md#log-aktivitas-tahap-15).
+- Hanya `owner` yang bisa membaca (`GET /api/activity-logs`, difilter `tenant_id`); aplikasi tidak punya jalur mengubah atau menghapus catatan. Ringkasan tidak memuat sandi, hash, atau token.
+- Best-effort: kegagalan menulis log tidak menggagalkan tindakan. Tabel diubah langsung di database oleh orang yang punya akses server tetap mungkin; log ini mencegah penyalahgunaan oleh staf aplikasi, bukan oleh operator server.
+- **Belum tercakup:** cetak ulang struk (terjadi di perangkat, tanpa server), transaksi penjualan dengan harga pilihan sendiri (sudah terlihat di data transaksi: `synced_by`, `device_id`), login berhasil/gagal, dan pembatalan transaksi (belum ada fiturnya; retur tercatat).
+
 ## Yang belum ada (catat sebelum dibangun)
 
 - Pencabutan token/sesi dari server (token berlaku sampai kedaluwarsa).
-- Log aktivitas (void, ubah harga) untuk audit.
+- Log aktivitas untuk cetak ulang struk dan login (tahap 15 hanya mencatat tindakan di server).

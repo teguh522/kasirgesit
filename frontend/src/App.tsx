@@ -10,6 +10,7 @@ import { Login } from "@/pages/Login"
 import { Products } from "@/pages/Products"
 import { Purchasing } from "@/pages/Purchasing"
 import { Reports } from "@/pages/Reports"
+import { Activity } from "@/pages/Activity"
 import { Returns } from "@/pages/Returns"
 import { Settings } from "@/pages/Settings"
 import { StockOpname } from "@/pages/StockOpname"
@@ -38,6 +39,7 @@ function Gate() {
           <Route path="pengaturan" element={<Settings />} />
           <Route path="toko" element={<Stores />} />
           <Route path="pengguna" element={<Users />} />
+          <Route path="aktivitas" element={<Activity />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

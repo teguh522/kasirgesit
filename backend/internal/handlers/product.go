@@ -2,12 +2,15 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
+	"strconv"
 	"time"
 
 	"gorm.io/gorm"
 
+	"kasirgesit/internal/audit"
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/middleware"
 	"kasirgesit/internal/models"
@@ -145,6 +148,8 @@ func (p *Product) Create(w http.ResponseWriter, r *http.Request) {
 		saveFailed(w, err)
 		return
 	}
+	audit.Record(p.DB, r, audit.Entry{Action: audit.ProductCreate, EntityType: "product", EntityID: prod.ID,
+		Summary: fmt.Sprintf("Menambah produk %s (barcode %s): harga jual %s, harga beli %s, stok %d.", prod.Name, prod.Barcode, audit.Rp(prod.SellPrice), audit.Rp(prod.CostPrice), prod.Stock)})
 	httpx.JSON(w, http.StatusCreated, prod)
 }
 
@@ -167,6 +172,7 @@ func (p *Product) Update(w http.ResponseWriter, r *http.Request) {
 		saveFailed(w, err)
 		return
 	}
+	before := prod
 	prod.Barcode, prod.Name, prod.Category, prod.Unit = in.Barcode, in.Name, cat, in.Unit
 	prod.CostPrice, prod.SellPrice, prod.Stock, prod.MinStock = in.CostPrice, in.SellPrice, in.Stock, in.MinStock
 	if in.Active != nil {
@@ -176,11 +182,45 @@ func (p *Product) Update(w http.ResponseWriter, r *http.Request) {
 		saveFailed(w, err)
 		return
 	}
+	if diff := productDiff(before, prod); diff != "" {
+		audit.Record(p.DB, r, audit.Entry{Action: audit.ProductUpdate, EntityType: "product", EntityID: prod.ID,
+			Summary: fmt.Sprintf("Mengubah produk %s: %s.", before.Name, diff)})
+	}
 	httpx.JSON(w, http.StatusOK, prod)
+}
+
+// productDiff merangkum field produk yang berubah (kosong bila tidak ada).
+func productDiff(a, b models.Product) string {
+	yn := func(v bool) string {
+		if v {
+			return "aktif"
+		}
+		return "nonaktif"
+	}
+	return audit.Join(
+		audit.Change("nama", a.Name, b.Name),
+		audit.Change("barcode", a.Barcode, b.Barcode),
+		audit.Change("kategori", orDash(a.Category), orDash(b.Category)),
+		audit.Change("satuan", a.Unit, b.Unit),
+		audit.Change("harga jual", audit.Rp(a.SellPrice), audit.Rp(b.SellPrice)),
+		audit.Change("harga beli", audit.Rp(a.CostPrice), audit.Rp(b.CostPrice)),
+		audit.Change("stok", strconv.Itoa(a.Stock), strconv.Itoa(b.Stock)),
+		audit.Change("stok minimum", strconv.Itoa(a.MinStock), strconv.Itoa(b.MinStock)),
+		audit.Change("status", yn(a.Active), yn(b.Active)),
+	)
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }
 
 // Delete: soft delete, riwayat transaksi tetap aman.
 func (p *Product) Delete(w http.ResponseWriter, r *http.Request) {
+	var old models.Product
+	_ = p.DB.Where("id = ? AND store_id = ?", r.PathValue("id"), storeID(r)).First(&old).Error
 	res := p.DB.Where("id = ? AND store_id = ?", r.PathValue("id"), storeID(r)).Delete(&models.Product{})
 	if res.Error != nil {
 		httpx.Error(w, http.StatusInternalServerError, "Gagal menghapus produk. Coba lagi.")
@@ -190,6 +230,8 @@ func (p *Product) Delete(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "Produk tidak ditemukan. Mungkin sudah dihapus.")
 		return
 	}
+	audit.Record(p.DB, r, audit.Entry{Action: audit.ProductDelete, EntityType: "product", EntityID: old.ID,
+		Summary: fmt.Sprintf("Menghapus produk %s (barcode %s, stok %d).", old.Name, old.Barcode, old.Stock)})
 	w.WriteHeader(http.StatusNoContent)
 }
 

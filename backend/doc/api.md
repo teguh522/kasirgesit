@@ -44,6 +44,7 @@ Semua data dibatasi ke `store_id` (toko aktif) dari token; klien tidak pernah me
 | PUT | `/api/products/{id}` | admin | Ada |
 | DELETE | `/api/products/{id}` | admin | Ada |
 | GET | `/api/users` | admin (tahap 7: owner) | Ada |
+| GET | `/api/activity-logs` | owner | Ada (tahap 15) |
 | POST | `/api/users` | admin (tahap 7: owner) | Ada |
 | PUT | `/api/users/{id}` | admin (tahap 7: owner) | Ada |
 | POST | `/api/sync/transactions` | admin, cashier | Ada (tahap 4) |
@@ -506,3 +507,34 @@ Bentuk: `{"id","name","phone","address","note","active","created_at","updated_at
 - `GET /api/returns/{id}` — detail; `404` bila tidak ada atau milik toko lain.
 - `GET /api/shifts/open` — shift toko ini yang belum ditutup, untuk memilih sumber kas retur tunai: `[{"id","cashier_name","device_id","opened_at"}]` (urut `opened_at` menurun, maks 50).
 - **Nomor retur** dibuat server: `RT-YYYYMMDD-NNNN` (tanggal Asia/Jakarta, urut per toko per hari), unik per toko.
+
+## Log aktivitas (tahap 15)
+Catatan tindakan sensitif yang dibuat **server** otomatis; tidak ada endpoint untuk menambah, mengubah, atau menghapusnya. Hanya `owner` yang boleh membaca; tanpa modul (fitur inti). Cetak ulang struk (terjadi di perangkat) **tidak** tercatat.
+
+### GET /api/activity-logs
+Query (semua opsional): `action` (kunci persis, lihat tabel), `user_id`, `store_id` (hanya toko tenant ini), `from` dan `to` (tanggal `YYYY-MM-DD`, zona waktu Asia/Jakarta, `to` termasuk), `page` (mulai 1), `per_page` (default 50, maks 100). Selalu difilter `tenant_id` dari token. Urutan terbaru dulu (`created_at DESC, id DESC`).
+
+Response `200`:
+```json
+{"items": [{"id": 12, "created_at": "...", "user_id": "uuid", "user_name": "Sari", "role": "admin", "store_id": 1,
+  "action": "product.update", "entity_type": "product", "entity_id": "uuid",
+  "summary": "Mengubah produk Kopi Susu: harga jual Rp 18.000 menjadi Rp 20.000."}],
+ "total": 134, "page": 1, "per_page": 50}
+```
+`store_id` bernilai `0` untuk tindakan tingkat usaha (pengguna, sandi). `user_name` diambil dari tabel pengguna saat dibaca. `403` bagi selain owner; `422` bila tanggal atau `per_page` tidak valid.
+
+### Tindakan yang dicatat
+| `action` | Kapan | Isi ringkasan |
+| --- | --- | --- |
+| `auth.password_change` | pengguna mengganti sandi sendiri | tanpa isi sandi |
+| `user.create`, `user.update` | owner menambah/mengubah pengguna | peran, status aktif, toko, dan "sandi direset" bila sandi diganti |
+| `store.update` | admin mengubah profil toko | nama, alamat, catatan kaki |
+| `branch.create`, `branch.update` | owner menambah/mengubah toko (cabang) | nama, status aktif |
+| `product.create`, `product.update`, `product.delete` | produk | pada ubah: hanya field yang berubah, termasuk harga beli/jual, stok, status |
+| `product.import` | impor CSV | jumlah baru dan diperbarui |
+| `product.restock` | barang masuk | jumlah, stok sebelum dan sesudah, harga beli |
+| `po.order`, `po.receive`, `po.close`, `po.cancel` | status PO | nomor PO; terima: jumlah barang |
+| `opname.complete`, `opname.cancel` | opname | nomor OP; selesai: jumlah produk dan selisih |
+| `return.create` | retur | nomor retur, struk asal, nilai, jumlah barang |
+
+Pencatatan **best-effort**: bila gagal menulis, tindakan utama tetap berhasil dan galat ditulis ke log server. Pesan ringkasan berbahasa Indonesia dan tidak memuat sandi, hash, atau token.

@@ -2,6 +2,12 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-12 — Tahap 15: Log aktivitas (Selesai)
+- Tabel baru `activity_logs`; server mencatat tindakan sensitif (produk termasuk perubahan harga/stok, impor, barang masuk, PO, opname, retur, pengguna, toko, ganti sandi) dengan pelaku dari token. Endpoint baru `GET /api/activity-logs` (owner). Halaman `/aktivitas` untuk owner. Pencatatan best-effort.
+- Keputusan: cetak ulang struk, login, dan pencabutan token tidak termasuk (ditunda). Fitur inti, bukan modul. Tenant lama tidak perlu mengaktifkan apa pun.
+- Dokumen diubah: api.md, data-model.md, security.md, frontend.md, roadmap.md, README.md.
+- Diuji: `go vet`, `go test -p 1 ./...` (4 tes baru: pencatatan dan pembacaan, akses dan isolasi tenant, barang masuk dan impor, opname/retur/PO), `tsc`, 77 tes frontend (4 baru), build, dan Chrome dengan backend nyata (isi log, filter tindakan/toko/tanggal, 390px, tema gelap). Koreksi saat uji: tindakan tingkat usaha (pengguna, toko, sandi) awalnya tercatat dengan `store_id` toko aktif; kini `0` sesuai rancangan.
+
 ### 2026-12-12 — Tahap 14: Kategori rapi (Selesai)
 - Server merapikan `category` produk saat tambah, ubah, dan impor: spasi dibuang/diseragamkan dan ejaan mengikuti kategori yang sudah ada di toko (tak peka huruf besar/kecil). Tanpa perubahan skema; kategori lama tidak diubah otomatis. Keputusan: tabel kategori penuh tidak dikerjakan (butuh migrasi dan layar baru).
 - Dokumen diubah: api.md, data-model.md, roadmap.md, README.md.

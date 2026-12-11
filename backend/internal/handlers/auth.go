@@ -11,6 +11,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
+	"kasirgesit/internal/audit"
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/middleware"
 	"kasirgesit/internal/models"
@@ -271,6 +272,8 @@ func (a *Auth) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "Gagal menyimpan sandi baru. Coba lagi.")
 		return
 	}
+	audit.Record(a.DB, r, audit.Entry{Action: audit.PasswordChange, EntityType: "user", EntityID: u.ID,
+		Summary: "Mengganti sandi sendiri."})
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
 import { Link } from "react-router-dom"
-import { CircleAlert, RefreshCw, RotateCcw, Store, Users } from "lucide-react"
+import { CircleAlert, History, RefreshCw, RotateCcw, Store, Users } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -136,13 +136,16 @@ export function Settings() {
             <CardTitle className="text-lg font-bold">Kelola usaha</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3">
-            <p className="text-sm text-muted-foreground">Tambah toko dan atur siapa yang boleh memakainya. Butuh internet.</p>
+            <p className="text-sm text-muted-foreground">Tambah toko, atur siapa yang boleh memakainya, dan lihat log aktivitas. Butuh internet.</p>
             <div className="flex flex-wrap gap-2">
               <Link to="/toko" className={buttonVariants({ variant: "secondary" })}>
                 <Store strokeWidth={1.75} /> Toko
               </Link>
               <Link to="/pengguna" className={buttonVariants({ variant: "secondary" })}>
                 <Users strokeWidth={1.75} /> Pengguna
+              </Link>
+              <Link to="/aktivitas" className={buttonVariants({ variant: "secondary" })}>
+                <History strokeWidth={1.75} /> Log aktivitas
               </Link>
             </div>
           </CardContent>

@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"kasirgesit/internal/audit"
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/middleware"
 	"kasirgesit/internal/models"
@@ -404,13 +405,15 @@ func (h *PurchaseOrders) Update(w http.ResponseWriter, r *http.Request) {
 }
 
 // transition mengunci PO, memastikan statusnya salah satu dari from, lalu menjalankan apply.
-func (h *PurchaseOrders) transition(w http.ResponseWriter, r *http.Request, from []string, msg string, apply func(tx *gorm.DB, po *models.PurchaseOrder) error) {
+func (h *PurchaseOrders) transition(w http.ResponseWriter, r *http.Request, action, verb string, from []string, msg string, apply func(tx *gorm.DB, po *models.PurchaseOrder) error) {
 	store, id := storeID(r), r.PathValue("id")
+	number := ""
 	err := h.DB.Transaction(func(tx *gorm.DB) error {
 		po, err := h.lock(tx, store, id)
 		if err != nil {
 			return err
 		}
+		number = po.Number
 		ok := false
 		for _, s := range from {
 			ok = ok || po.Status == s
@@ -423,17 +426,20 @@ func (h *PurchaseOrders) transition(w http.ResponseWriter, r *http.Request, from
 		}
 		return apply(tx, &po)
 	})
+	if err == nil {
+		audit.Record(h.DB, r, audit.Entry{Action: action, EntityType: "purchase_order", EntityID: id, Summary: verb + " PO " + number + "."})
+	}
 	h.reply(w, http.StatusOK, store, id, err)
 }
 
 func (h *PurchaseOrders) Order(w http.ResponseWriter, r *http.Request) {
-	h.transition(w, r, []string{models.POStatusDraft}, "", func(tx *gorm.DB, po *models.PurchaseOrder) error {
+	h.transition(w, r, audit.POOrder, "Memesan", []string{models.POStatusDraft}, "", func(tx *gorm.DB, po *models.PurchaseOrder) error {
 		return tx.Model(po).Updates(map[string]any{"status": models.POStatusOrdered, "ordered_at": time.Now()}).Error
 	})
 }
 
 func (h *PurchaseOrders) Cancel(w http.ResponseWriter, r *http.Request) {
-	h.transition(w, r, []string{models.POStatusDraft, models.POStatusOrdered},
+	h.transition(w, r, audit.POCancel, "Membatalkan", []string{models.POStatusDraft, models.POStatusOrdered},
 		"PO ini sudah ada barang yang diterima atau sudah selesai, jadi tidak bisa dibatalkan. Gunakan Selesaikan bila sisa barang tidak akan datang.",
 		func(tx *gorm.DB, po *models.PurchaseOrder) error {
 			return tx.Model(po).Updates(map[string]any{"status": models.POStatusCancelled, "completed_at": time.Now()}).Error
@@ -441,7 +447,7 @@ func (h *PurchaseOrders) Cancel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PurchaseOrders) Close(w http.ResponseWriter, r *http.Request) {
-	h.transition(w, r, []string{models.POStatusPartial}, "", func(tx *gorm.DB, po *models.PurchaseOrder) error {
+	h.transition(w, r, audit.POClose, "Menyelesaikan", []string{models.POStatusPartial}, "", func(tx *gorm.DB, po *models.PurchaseOrder) error {
 		return tx.Model(po).Updates(map[string]any{"status": models.POStatusReceived, "completed_at": time.Now()}).Error
 	})
 }
@@ -479,11 +485,13 @@ func (h *PurchaseOrders) Receive(w http.ResponseWriter, r *http.Request) {
 	}
 
 	store, id := storeID(r), r.PathValue("id")
+	number, totalQty := "", 0
 	err := h.DB.Transaction(func(tx *gorm.DB) error {
 		po, err := h.lock(tx, store, id)
 		if err != nil {
 			return err
 		}
+		number = po.Number
 		if po.Status != models.POStatusOrdered && po.Status != models.POStatusPartial {
 			return poErr{http.StatusConflict, "PO ini belum dipesan atau sudah selesai, jadi barang tidak bisa diterima. Muat ulang halaman."}
 		}
@@ -520,6 +528,7 @@ func (h *PurchaseOrders) Receive(w http.ResponseWriter, r *http.Request) {
 			if res.RowsAffected == 0 {
 				return poErr{http.StatusUnprocessableEntity, fmt.Sprintf("Produk %s tidak ditemukan lagi. Hubungi admin.", it.Name)}
 			}
+			totalQty += line.Qty
 			ref := po.ID
 			if err := tx.Create(&models.StockMovement{
 				StoreID: store, ProductID: it.ProductID, QtyChange: line.Qty, Reason: models.ReasonRestock, RefID: &ref, Note: note,
@@ -538,5 +547,9 @@ func (h *PurchaseOrders) Receive(w http.ResponseWriter, r *http.Request) {
 		}
 		return tx.Model(&po).Updates(set).Error
 	})
+	if err == nil {
+		audit.Record(h.DB, r, audit.Entry{Action: audit.POReceive, EntityType: "purchase_order", EntityID: id,
+			Summary: fmt.Sprintf("Menerima barang PO %s: %d pcs dari %d baris.", number, totalQty, len(in.Items))})
+	}
 	h.reply(w, http.StatusOK, store, id, err)
 }

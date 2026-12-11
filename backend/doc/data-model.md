@@ -214,6 +214,25 @@ Satu toko hanya boleh punya **satu** baris `draft` (ditegakkan di handler di dal
 
 Selisih (`counted_qty − system_qty`) dan nilainya **tidak disimpan**, dihitung saat ditampilkan dan saat `complete`. Penyesuaian yang berlaku tercatat di `stock_movements` (`reason = adjustment`, `ref_id` = id opname), sehingga ikut kartu stok dan kolom "Penyesuaian" pada laporan stok.
 
+## Log aktivitas (tahap 15)
+
+### activity_logs
+Hanya ditambah, tidak pernah diubah atau dihapus oleh aplikasi.
+
+| Kolom | Tipe | Catatan |
+| --- | --- | --- |
+| id | uint PK | |
+| tenant_id | uint, index | dari token; indeks gabungan dengan `created_at` |
+| store_id | uint, index | toko aktif di token; `0` untuk tindakan tingkat usaha |
+| user_id | uuid, index | pelaku (dari token) |
+| role | text | peran pelaku saat itu |
+| action | text, index | kunci tindakan, lihat [api.md](api.md#log-aktivitas-tahap-15) |
+| entity_type, entity_id | text | objek yang diubah (mis. `product`, uuid) |
+| summary | text | kalimat Indonesia untuk dibaca owner |
+| created_at | timestamptz, index | |
+
+Belum ada pembersihan otomatis (tabel terus bertambah; pemangkasan data lama ditunda).
+
 ## Retur penjualan (tahap 11: Ada)
 
 Kode: `backend/internal/models/returns.go`. Semua tabel per toko (`store_id`), tanpa `tenant_id`. Dibuat oleh `AutoMigrate`; tidak ada migrasi data. Aturan lengkap dan rumus nilai: [api.md](api.md#retur-penjualan-tahap-11-modul-salesreturns).

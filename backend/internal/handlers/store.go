@@ -1,12 +1,15 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"gorm.io/gorm"
 
+	"kasirgesit/internal/audit"
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/models"
 )
@@ -57,10 +60,19 @@ func (s *Store) Update(w http.ResponseWriter, r *http.Request) {
 		notFoundOrFail(w, err)
 		return
 	}
+	before := store
 	store.Name, store.Address, store.Footer = in.Name, in.Address, in.Footer
 	if err := s.DB.Save(&store).Error; err != nil {
 		saveFailed(w, err)
 		return
+	}
+	if diff := audit.Join(
+		audit.Change("nama", before.Name, store.Name),
+		audit.Change("alamat", orDash(before.Address), orDash(store.Address)),
+		audit.Change("catatan kaki", orDash(before.Footer), orDash(store.Footer)),
+	); diff != "" {
+		audit.Record(s.DB, r, audit.Entry{Action: audit.StoreUpdate, EntityType: "store", EntityID: strconv.FormatUint(uint64(store.ID), 10),
+			Summary: fmt.Sprintf("Mengubah profil toko %s: %s.", before.Name, diff)})
 	}
 	httpx.JSON(w, http.StatusOK, store)
 }

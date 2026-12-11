@@ -35,6 +35,7 @@ func Models() []any {
 		&models.Supplier{}, &models.PurchaseOrder{}, &models.PurchaseOrderItem{},
 		&models.StockOpname{}, &models.StockOpnameItem{},
 		&models.SaleReturn{}, &models.SaleReturnItem{},
+		&models.ActivityLog{},
 	}
 }
 

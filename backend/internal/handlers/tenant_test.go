@@ -70,6 +70,7 @@ func newTenantEnv(t *testing.T) *tenantEnv {
 	}
 	h("POST /api/auth/login", auth.Login)
 	h("POST /api/auth/switch-store", auth.SwitchStore, authed)
+	h("GET /api/activity-logs", (&Activity{DB: db}).List, authed, tenant, owner)
 	h("POST /api/auth/change-password", auth.ChangePassword, authed, tenant)
 	h("GET /api/me", auth.Me, authed, tenant)
 	h("GET /api/store", store.Get, authed, tenant, staff)

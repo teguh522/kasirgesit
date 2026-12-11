@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
+	"kasirgesit/internal/audit"
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/models"
 )
@@ -152,6 +154,8 @@ func (u *User) Create(w http.ResponseWriter, r *http.Request) {
 	case msg != "":
 		httpx.Error(w, http.StatusUnprocessableEntity, msg)
 	default:
+		audit.Record(u.DB, r, audit.Entry{Action: audit.UserCreate, EntityType: "user", EntityID: user.ID,
+			Summary: fmt.Sprintf("Menambah pengguna %s (%s), peran %s, %d toko.", user.Name, user.Username, user.Role, len(stores))})
 		httpx.JSON(w, http.StatusCreated, userOut{User: user, StoreIDs: stores})
 	}
 }
@@ -189,6 +193,7 @@ func (u *User) Update(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusUnprocessableEntity, "Peran owner tidak bisa diberikan di sini. Pilih admin atau kasir.")
 		return
 	}
+	before := user
 	user.Username, user.Name, user.Role = in.Username, in.Name, in.Role
 	reactivating := false
 	if in.Active != nil {
@@ -254,6 +259,30 @@ func (u *User) Update(w http.ResponseWriter, r *http.Request) {
 	case msg != "":
 		httpx.Error(w, http.StatusUnprocessableEntity, msg)
 		return
+	}
+	reset := ""
+	if in.Password != "" {
+		reset = "sandi direset"
+	}
+	storesNote := ""
+	if in.StoreIDs != nil && user.Role != models.RoleOwner {
+		storesNote = fmt.Sprintf("akses toko diatur ulang (%d toko)", len(stores))
+	}
+	active := func(v bool) string {
+		if v {
+			return "aktif"
+		}
+		return "nonaktif"
+	}
+	if diff := audit.Join(
+		audit.Change("nama", before.Name, user.Name),
+		audit.Change("username", before.Username, user.Username),
+		audit.Change("peran", before.Role, user.Role),
+		audit.Change("status", active(before.Active), active(user.Active)),
+		reset, storesNote,
+	); diff != "" {
+		audit.Record(u.DB, r, audit.Entry{Action: audit.UserUpdate, EntityType: "user", EntityID: user.ID,
+			Summary: fmt.Sprintf("Mengubah pengguna %s: %s.", before.Name, diff)})
 	}
 	access, err := u.storeIDsOf([]string{user.ID})
 	if err != nil {

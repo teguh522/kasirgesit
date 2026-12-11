@@ -273,6 +273,9 @@ Rute `/opname`, menu **Opname** (ikon `ClipboardCheck`; label pendek agar muat d
 
 Tinggi tombol 40px, sama dalam satu baris/grup. Di HP (< 640px): sheet penuh lebar, tombol aksi selebar layar dan bertumpuk (satu utama di atas), halaman tidak boleh bergeser horizontal.
 
+## Log aktivitas (tahap 15)
+Halaman `/aktivitas`, **owner saja** (rute dijaga seperti `/pengguna`; tautan "Log aktivitas" di kartu "Kelola usaha" pada Pengaturan, bukan menu utama). Online saja (offline: pesan "Anda sedang offline. Log aktivitas butuh internet."). Filter: tindakan (daftar pilihan berlabel Indonesia), pengguna, toko, dari dan sampai tanggal. Tabel: Waktu, Pengguna (nama + peran), Tindakan (teks), Keterangan (`summary`); di HP tiap baris jadi kartu. Paging 50 per halaman (Sebelumnya/Berikutnya). Hanya baca; tidak ada tombol ubah atau hapus.
+
 ## Ganti sandi (tahap 12)
 Kartu "Ganti sandi" di halaman Pengaturan, untuk semua peran. Tiga kolom (`type="password"`, `autocomplete` current-password/new-password): Sandi saat ini, Sandi baru, Ulangi sandi baru; label "PIN" untuk kasir. Tombol "Simpan sandi baru" (ikon `KeyRound`, tinggi 40px). Validasi klien: panjang minimal, ulangan sama, beda dari lama. Offline: kolom dan tombol nonaktif dengan keterangan "Anda sedang offline. Ganti sandi butuh internet." Berhasil: toast "Sandi diperbarui.", kolom dikosongkan, hash login offline diperbarui.
 

@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"kasirgesit/internal/audit"
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/middleware"
 	"kasirgesit/internal/models"
@@ -472,6 +473,11 @@ func (h *Returns) Create(w http.ResponseWriter, r *http.Request) {
 	status := http.StatusOK
 	if created {
 		status = http.StatusCreated
+		var ret models.SaleReturn
+		if h.DB.Where("id = ? AND store_id = ?", in.ID, store).First(&ret).Error == nil {
+			audit.Record(h.DB, r, audit.Entry{Action: audit.ReturnCreate, EntityType: "sale_return", EntityID: ret.ID,
+				Summary: fmt.Sprintf("Retur %s untuk struk %s: %s, %d baris barang, dikembalikan lewat %s.", ret.Number, ret.ReceiptNo, audit.Rp(ret.Total), len(in.Lines), ret.Method)})
+		}
 	}
 	httpx.JSON(w, status, d)
 }

@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"kasirgesit/internal/audit"
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/middleware"
 	"kasirgesit/internal/models"
@@ -380,6 +381,7 @@ func (h *StockOpnames) DeleteItem(w http.ResponseWriter, r *http.Request) {
 func (h *StockOpnames) Complete(w http.ResponseWriter, r *http.Request) {
 	store, id := storeID(r), r.PathValue("id")
 	claims, _ := middleware.FromContext(r.Context())
+	number, counted, changed, net := "", 0, 0, 0
 	err := h.DB.Transaction(func(tx *gorm.DB) error {
 		o, err := h.lock(tx, store, id)
 		if err != nil {
@@ -388,6 +390,7 @@ func (h *StockOpnames) Complete(w http.ResponseWriter, r *http.Request) {
 		if o.Status != models.OpnameDraft {
 			return errOpnameChanged
 		}
+		number = o.Number
 		var items []models.StockOpnameItem
 		if err := tx.Where("opname_id = ?", o.ID).Find(&items).Error; err != nil {
 			return err
@@ -397,9 +400,12 @@ func (h *StockOpnames) Complete(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, it := range items {
 			delta := it.CountedQty - it.SystemQty
+			counted++
 			if delta == 0 {
 				continue
 			}
+			changed++
+			net += delta
 			// stock + delta (bukan stock = counted) agar penjualan yang tersinkron sejak produk dihitung tidak hilang.
 			// Unscoped: produk yang dihapus setelah dihitung tetap disesuaikan.
 			res := tx.Unscoped().Model(&models.Product{}).Where("id = ? AND store_id = ?", it.ProductID, store).
@@ -421,11 +427,16 @@ func (h *StockOpnames) Complete(w http.ResponseWriter, r *http.Request) {
 			"status": models.OpnameCompleted, "completed_by": claims.Subject, "completed_at": time.Now(),
 		}).Error
 	})
+	if err == nil {
+		audit.Record(h.DB, r, audit.Entry{Action: audit.OpnameComplete, EntityType: "stock_opname", EntityID: id,
+			Summary: fmt.Sprintf("Menyelesaikan opname %s: %d produk dihitung, %d berselisih, selisih bersih %+d.", number, counted, changed, net)})
+	}
 	h.reply(w, http.StatusOK, store, id, err)
 }
 
 func (h *StockOpnames) Cancel(w http.ResponseWriter, r *http.Request) {
 	store, id := storeID(r), r.PathValue("id")
+	number := ""
 	err := h.DB.Transaction(func(tx *gorm.DB) error {
 		o, err := h.lock(tx, store, id)
 		if err != nil {
@@ -434,7 +445,12 @@ func (h *StockOpnames) Cancel(w http.ResponseWriter, r *http.Request) {
 		if o.Status != models.OpnameDraft {
 			return errOpnameChanged
 		}
+		number = o.Number
 		return tx.Model(&o).Update("status", models.OpnameCancelled).Error
 	})
+	if err == nil {
+		audit.Record(h.DB, r, audit.Entry{Action: audit.OpnameCancel, EntityType: "stock_opname", EntityID: id,
+			Summary: "Membatalkan opname " + number + "."})
+	}
 	h.reply(w, http.StatusOK, store, id, err)
 }
