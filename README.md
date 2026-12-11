@@ -11,7 +11,7 @@ cp .env.example .env               # isi JWT_SECRET (openssl rand -hex 32) dan P
 go run ./cmd/server                # http://localhost:8080 (membaca backend/.env otomatis)
 ```
 
-Saat pertama jalan, tabel dibuat otomatis (GORM AutoMigrate) dan platform admin dibuat dari `PLATFORM_ADMIN_USERNAME` / `PLATFORM_ADMIN_PASSWORD`. Login memakai kode usaha + username + sandi. Bila database dev lama (skema satu-toko) masih ada, buang dulu: `docker compose down -v && docker compose up -d db`. Database baru belum punya tenant: untuk pengembangan buat satu dengan `go run ./cmd/seed-tenant -password '...'` (lihat [dev-workflow.md](backend/doc/dev-workflow.md#tenant-untuk-pengembangan-cmdseed-tenant)); konsol platform untuk membuat tenant menyusul di tahap 7e.
+Saat pertama jalan, tabel dibuat otomatis (GORM AutoMigrate) dan platform admin dibuat dari `PLATFORM_ADMIN_USERNAME` / `PLATFORM_ADMIN_PASSWORD`. Login memakai kode usaha + username + sandi. Bila database dev lama (skema satu-toko) masih ada, buang dulu: `docker compose down -v && docker compose up -d db`. Database baru belum punya tenant: untuk pengembangan buat satu dengan `go run ./cmd/seed-tenant -password '...'` (lihat [dev-workflow.md](backend/doc/dev-workflow.md#tenant-untuk-pengembangan-cmdseed-tenant)); atau buat tenant lewat konsol platform di `/platform` (masuk dengan `PLATFORM_ADMIN_*`).
 
 ## Jalankan frontend (pengembangan)
 
@@ -35,18 +35,21 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 Satu binary Go menyajikan API dan frontend di `127.0.0.1:8080`; pasang nginx di depannya dengan `deploy/nginx.conf` (HTTPS). Rilis, backup, dan pemulihan: [backend/doc/deployment.md](backend/doc/deployment.md).
 
-## API (tahap 1)
+## API (ringkas)
+
+Daftar lengkap beserta fitur, request, dan response: [backend/doc/api.md](backend/doc/api.md). Sejak tahap 7 semua jalur tenant butuh token dengan kode usaha; peran `owner` mencakup hak `admin`.
 
 | Method | Path | Akses |
 | --- | --- | --- |
 | GET | `/api/health` | publik |
-| POST | `/api/auth/login` | publik (maks 5 gagal / menit per pengguna+IP) |
+| POST | `/api/auth/login` | publik, memakai kode usaha (maks 5 gagal / menit per usaha+pengguna+IP) |
 | GET | `/api/me` | login |
-| GET | `/api/store` | admin, kasir |
-| GET | `/api/products?q=&category=&since=` | admin, kasir |
-| GET | `/api/products/{id}` | admin, kasir |
-| POST / PUT / DELETE | `/api/products[/{id}]` | admin |
-| GET / POST / PUT | `/api/users[/{id}]` | admin |
+| GET | `/api/store` | owner, admin, kasir |
+| GET | `/api/products?q=&category=&since=` | owner, admin, kasir |
+| GET | `/api/products/{id}` | owner, admin, kasir |
+| POST / PUT / DELETE | `/api/products[/{id}]` | owner, admin |
+| GET / POST / PUT | `/api/users[/{id}]`, `/api/stores[/{id}]` | owner |
+| GET | `/api/reports/daily`, `/api/reports/stock` | owner, admin (butuh fitur laporan) |
 
 Catatan:
 - Uang dalam rupiah bulat (`int64`), tanpa desimal.

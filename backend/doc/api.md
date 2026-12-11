@@ -51,6 +51,11 @@ Semua data dibatasi ke `store_id` (toko aktif) dari token; klien tidak pernah me
 | GET | `/api/reports/daily` | admin; fitur `reports.sales` | Ada (tahap 5; rentang tanggal: tahap 5d); fitur: Ada (7a) |
 | GET | `/api/reports/stock` | admin; fitur `reports.stock` | Ada (tahap 5e); fitur: Ada (7a) |
 | POST | `/api/products/{id}/restock` | admin; fitur `inventory.restock` | Ada (tahap 5b); fitur: Ada (7a) |
+| GET / POST | `/api/suppliers` | admin; fitur `purchasing` | Ada (tahap 8) |
+| PUT / DELETE | `/api/suppliers/{id}` | admin; fitur `purchasing` | Ada (tahap 8) |
+| GET / POST | `/api/purchase-orders` | admin; fitur `purchasing` | Ada (tahap 8) |
+| GET / PUT | `/api/purchase-orders/{id}` | admin; fitur `purchasing` | Ada (tahap 8) |
+| POST | `/api/purchase-orders/{id}/order`, `/receive`, `/close`, `/cancel` | admin; fitur `purchasing` | Ada (tahap 8) |
 | POST | `/api/products/import` | admin; fitur `inventory.import` | Ada (tahap 5b); fitur: Ada (7a) |
 | POST | `/api/auth/switch-store` | login | Ada (dikerjakan bersama 7c) |
 | GET | `/api/stores` | owner | Ada |
@@ -353,3 +358,53 @@ Query: `from=YYYY-MM-DD&to=YYYY-MM-DD` (opsional; bawaan hari ini; aturan valida
 - `stock_value` = `max(stock, 0) × cost_price` (nilai persediaan menurut harga beli; stok minus tidak mengurangi nilai). `summary.cost_value` = Σ `stock_value`; `sell_value` = Σ `max(stock,0) × sell_price`; `total_stock` = Σ `max(stock,0)`.
 - `sold_qty` = Σ jumlah keluar `stock_movements` berasalan `sale`; `restock_qty` = Σ jumlah masuk berasalan `restock`, keduanya untuk `created_at` dalam rentang. `created_at` adalah **waktu server menyimpan** pergerakan, jadi penjualan offline dihitung pada hari ia berhasil dikirim, bukan hari transaksi.
 - Seluruh produk dikembalikan (tanpa paginasi; batas praktis ribuan baris sama dengan `GET /api/products`).
+
+## Supplier dan PO (tahap 8, modul `purchasing`)
+
+**Status: Selesai (tahap 8).** Semua endpoint di bagian ini: `owner`/`admin`, lewat `TenantGuard`, dan modul **`purchasing`** harus aktif untuk tenant (`403` bila mati). Data per toko (`store_id` dari token). Hanya online; tidak ada sinkron offline. Kode: `backend/internal/handlers/supplier.go` dan `purchase.go`.
+
+### Supplier
+Bentuk: `{"id","name","phone","address","note","active","created_at","updated_at"}`.
+
+- `GET /api/suppliers?q=&active=` — `q` mencari di nama (tak peka huruf); `active=true|false` menyaring; urut nama; tanpa paginasi (maks 1000). Supplier yang dihapus tidak ikut.
+- `POST /api/suppliers` → `201`. Body: `name`* (≤ 100), `phone` (≤ 30), `address` (≤ 255), `note` (≤ 200), `active` (bawaan `true`). `422` isian tidak valid; `409` nama sudah dipakai supplier lain di toko ini (tak peka huruf).
+- `PUT /api/suppliers/{id}` mengganti seluruh isian (field yang tidak dikirim menjadi kosong, `active` bawaan `true`); error sama dengan `POST`; `404` bila tidak ada.
+- `DELETE /api/suppliers/{id}` → `204`, **soft delete**. `409` bila masih punya PO berstatus `draft`, `ordered`, atau `partial` ("Selesaikan atau batalkan PO supplier ini lebih dulu."). PO lama tetap menampilkan nama supplier yang sudah dihapus.
+- Supplier nonaktif (`active=false`) tidak bisa dipilih untuk PO baru (`422`), tetapi PO lama tetap berjalan.
+
+### Pesanan pembelian (PO)
+**Status PO:** `draft` (bisa diubah) → `ordered` (dikirim ke supplier, isi terkunci) → `partial` (sebagian barang sudah diterima) → `received` (selesai). `cancelled` hanya dari `draft` atau `ordered` (belum ada barang diterima). Perpindahan lain ditolak `409` ("Status PO sudah berubah. Muat ulang halaman.").
+
+| Dari | Aksi | Ke |
+| --- | --- | --- |
+| `draft` | `PUT` (ubah isi) | `draft` |
+| `draft` | `/order` | `ordered` |
+| `ordered`, `partial` | `/receive` | `partial` bila masih ada sisa, `received` bila semua terpenuhi |
+| `partial` | `/close` (sisa tidak akan datang) | `received` |
+| `draft`, `ordered` | `/cancel` | `cancelled` |
+
+**Nomor PO** dibuat server: `PO-YYYYMMDD-NNNN` (tanggal Asia/Jakarta, `NNNN` urut per toko per hari), unik per toko.
+
+**Bentuk ringkas (daftar):**
+```json
+{"id": "uuid", "number": "PO-20261211-0001", "supplier_id": "uuid", "supplier_name": "CV Sumber Jaya",
+ "status": "partial", "expected_date": "2026-12-15", "note": "", "total": 540000,
+ "item_count": 3, "qty_ordered": 60, "qty_received": 24,
+ "created_at": "...", "ordered_at": "...", "completed_at": null}
+```
+**Bentuk detail** (`GET /{id}`, dan response `POST`/`PUT`/aksi): ringkas + `created_by` (nama) dan
+```json
+"items": [{"id": "uuid", "product_id": "uuid", "barcode": "8991234500011", "name": "Indomie Goreng", "unit": "pcs",
+           "qty_ordered": 24, "qty_received": 12, "unit_cost": 3000, "line_total": 72000}]
+```
+`name`, `barcode`, `unit` disalin dari produk saat PO dibuat (snapshot, tetap walau produk berubah/dihapus). `total` = Σ `qty_ordered × unit_cost` (dihitung server, tidak dikirim klien).
+
+- `GET /api/purchase-orders?status=&supplier_id=&q=` — `status` salah satu status di atas; `q` mencari nomor PO atau nama supplier; 200 PO terbaru (`created_at` menurun).
+- `GET /api/purchase-orders/{id}` — detail; `404` bila tidak ada atau milik toko lain.
+- `POST /api/purchase-orders` → `201`, status `draft`. Body: `supplier_id`* (aktif, milik toko ini), `expected_date` (opsional, `YYYY-MM-DD`), `note` (≤ 200), `items`* (1 sampai 200 baris; tiap baris `product_id`*, `qty`* 1..1.000.000, `unit_cost`* 0..1.000.000.000; produk harus milik toko ini dan belum dihapus; **produk tidak boleh kembar**). `422` isian tidak valid (pesan menyebut baris/produk yang salah), `404` supplier tidak ada.
+- `PUT /api/purchase-orders/{id}` — hanya `draft`; body sama dengan `POST`; **mengganti seluruh isi** (baris diganti). `409` bila bukan `draft`.
+- `POST /api/purchase-orders/{id}/order` — `draft` → `ordered`, mengisi `ordered_at`.
+- `POST /api/purchase-orders/{id}/receive` — terima barang. Body: `items`* (minimal 1; tiap baris `item_id`* dan `qty`* ≥ 1 dan ≤ **sisa** `qty_ordered − qty_received`; `item_id` tidak boleh kembar), `note` (opsional, ≤ 200). Dalam **satu transaksi database** dengan baris PO dikunci (`SELECT ... FOR UPDATE`, sehingga klik ganda tidak bisa menerima melebihi sisa): `qty_received` bertambah; untuk tiap baris `products.stock = stock + qty` (atomik), **`cost_price` produk diganti `unit_cost` baris itu** (harga beli terakhir), `updated_at` naik (pull sinkron membawa stok baru), dan satu baris `stock_movements` (`reason = restock`, `qty_change = +qty`, `ref_id` = id PO, `note` = `"PO <nomor>"` ditambah catatan bila ada). Status menjadi `partial` atau `received` (mengisi `completed_at`). `409` bila status bukan `ordered`/`partial`; `422` qty melebihi sisa atau item tidak termasuk PO ini ("Jumlah diterima melebihi sisa pesanan: <nama>, sisa <n>."). Produk yang sudah dihapus setelah PO dibuat tetap menerima stok (soft delete; barisnya ada) agar PO bisa diselesaikan.
+- `POST /api/purchase-orders/{id}/close` — hanya `partial`: status `received` meski ada sisa (barang sisa tidak akan datang); `completed_at` terisi. Tidak mengubah stok.
+- `POST /api/purchase-orders/{id}/cancel` — hanya `draft`/`ordered`: status `cancelled`. `409` bila sudah ada barang diterima (gunakan `/close`).
+- Semua aksi mengembalikan detail PO terbaru. Tidak ada kunci idempotensi; perlindungan klik ganda memakai kunci baris dan pemeriksaan status/sisa di atas, ditambah tombol yang dinonaktifkan selama proses di UI.

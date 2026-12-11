@@ -91,6 +91,20 @@ func main() {
 
 	handle("POST /api/sync/transactions", syncH.Transactions, authed, tenant, staff)
 	handle("POST /api/sync/shifts", syncH.Shifts, authed, tenant, staff)
+	suppliers, pos := &handlers.Suppliers{DB: db}, &handlers.PurchaseOrders{DB: db}
+	purchasing := feature(features.Purchasing)
+	handle("GET /api/suppliers", suppliers.List, authed, tenant, admin, purchasing)
+	handle("POST /api/suppliers", suppliers.Create, authed, tenant, admin, purchasing)
+	handle("PUT /api/suppliers/{id}", suppliers.Update, authed, tenant, admin, purchasing)
+	handle("DELETE /api/suppliers/{id}", suppliers.Delete, authed, tenant, admin, purchasing)
+	handle("GET /api/purchase-orders", pos.List, authed, tenant, admin, purchasing)
+	handle("POST /api/purchase-orders", pos.Create, authed, tenant, admin, purchasing)
+	handle("GET /api/purchase-orders/{id}", pos.Get, authed, tenant, admin, purchasing)
+	handle("PUT /api/purchase-orders/{id}", pos.Update, authed, tenant, admin, purchasing)
+	handle("POST /api/purchase-orders/{id}/order", pos.Order, authed, tenant, admin, purchasing)
+	handle("POST /api/purchase-orders/{id}/receive", pos.Receive, authed, tenant, admin, purchasing)
+	handle("POST /api/purchase-orders/{id}/close", pos.Close, authed, tenant, admin, purchasing)
+	handle("POST /api/purchase-orders/{id}/cancel", pos.Cancel, authed, tenant, admin, purchasing)
 	handle("GET /api/reports/daily", reportH.Daily, authed, tenant, admin, feature(features.ReportsSales))
 	handle("GET /api/reports/stock", reportH.Stock, authed, tenant, admin, feature(features.ReportsStock))
 

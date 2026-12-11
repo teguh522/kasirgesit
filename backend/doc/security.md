@@ -94,6 +94,11 @@ Produksi wajib HTTPS (sertifikat dan blok TLS ditulis `certbot --nginx` di serve
 - Parsing CSV terjadi di klien; server tetap memvalidasi ulang setiap baris (klien tidak dipercaya).
 - Risiko yang diterima: impor dengan barcode sama menimpa nama/harga produk yang ada (disengaja, itu fungsi impor); stok tidak pernah ditimpa oleh impor. Belum ada log aktivitas siapa mengimpor apa.
 
+## Supplier dan PO (tahap 8)
+- Hanya `owner`/`admin` dengan modul `purchasing` aktif (`403` bila mati); kasir tidak melihat menunya. Semua query difilter `store_id` dari token; `supplier_id`, `product_id`, dan `item_id` dari klien selalu diperiksa milik toko ini.
+- Penerimaan barang (`/receive`) menambah stok dan **mengganti harga beli produk** dengan harga di PO. Admin bisa menaikkan stok dengan membuat dan menerima PO fiktif. Risiko yang diterima di MVP: sama dengan Barang masuk (tahap 5b); belum ada log aktivitas, tetapi tiap penerimaan tercatat di `stock_movements` (`ref_id` = PO, `note` memuat nomor PO) dan PO menyimpan `created_by`, sehingga bisa ditelusuri.
+- Perlindungan klik ganda: baris PO dikunci saat penerimaan dan qty dibatasi sisa pesanan, sehingga pengiriman ganda tidak menambah stok melebihi pesanan.
+
 ## Yang belum ada (catat sebelum dibangun)
 
 - Pencabutan token/sesi dari server (token berlaku sampai kedaluwarsa).

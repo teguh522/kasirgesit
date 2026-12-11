@@ -2,6 +2,21 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-11 — Tahap 9: Pintasan selesaikan pembayaran dan cetak struk (Selesai)
+- Dialog Bayar: `Enter`/`F9` selesaikan, `F10` selesaikan + cetak struk, kotak centang "Cetak struk otomatis" (`kg.autoprint`); layar sukses: `Enter` transaksi baru, `P`/`F8` cetak. Hanya frontend (`PaymentDialog.tsx`); tidak ada perubahan API/skema. Dokumen: frontend.md, offline-sync.md. Diuji di Chrome (9 skenario: Enter, F9, F10, P, cetak otomatis, uang kurang ditolak), `tsc`, 56 tes. Cetak otomatis memakai sakelar (Switch) karena komponen Checkbox belum ada; baris petunjuk tombol tampil di layar md ke atas.
+
+### 2026-12-11 — Perbaikan tata letak form PO (Selesai)
+- Setelah tanggal perkiraan tiba dipilih, tombol Kosongkan (X) membuat kolom tanggal melebar sehingga menimpa kotak Catatan (desktop) atau terpotong (HP). Kolom kini `min-w-0` dan tombol X `shrink-0`. Isi catatan tidak pernah berubah. Hanya tampilan: `PurchaseOrderForm.tsx`.
+
+### 2026-12-11 — Tahap 8: Supplier dan PO (Selesai)
+- Modul baru `purchasing` (per toko, online saja): supplier (CRUD, soft delete), pesanan pembelian dengan status `draft` → `ordered` → `partial` → `received` (atau `cancelled`), penerimaan bertahap yang menambah stok, mengganti harga beli, dan mencatat `stock_movements` (`reason = restock`, `ref_id` = PO). Nomor PO `PO-YYYYMMDD-NNNN`.
+- Endpoint baru: `/api/suppliers`, `/api/purchase-orders` dan aksi `order`, `receive`, `close`, `cancel`. Tabel baru: `suppliers`, `purchase_orders`, `purchase_order_items`. Halaman baru `/pembelian` (tab Pesanan dan Supplier) dengan cetak PO.
+- Keputusan: harga beli produk mengikuti harga di PO saat diterima; supplier tidak boleh dihapus bila masih punya PO terbuka; hutang/pembayaran supplier ditunda. Tenant yang sudah ada harus menyalakan modul di konsol platform. Dokumen diubah: api.md, data-model.md, frontend.md, security.md, offline-sync.md, architecture.md, roadmap.md, README.md.
+- Diuji: 7 tes Go baru (aturan supplier, alur terima + stok + harga beli, tutup/batal/daftar, validasi, isolasi tenant dan fitur mati, 6 penerimaan serentak hanya satu berhasil, produk terhapus tetap bisa diterima), `go vet`, `go test -p 1 ./...`, `tsc`, 56 tes frontend, build, dan skenario Chrome (supplier, buat PO, pesan, terima sebagian dan penuh, cetak) di 1280 dan 390px tanpa geser horizontal. Hasil akhir berbeda dari rencana: pencarian produk di form PO memakai data lokal Dexie; `Chips` membungkus baris bila opsi lebih dari 3; sheet penuh lebar di HP. Belum diuji: tema gelap halaman baru.
+
+### 2026-12-11 — Selaraskan dokumen dengan rilis tahap 7 (Selesai)
+- Hasil pengecekan setelah commit multi-tenant: kode sehat (`go vet`, `go test -p 1 ./...`, `tsc`, 48 tes frontend, build lulus). Dokumen yang tertinggal diperbaiki: deployment.md (masih menyebut `ADMIN_*`/`STORE_NAME`, login admin, dan "Direncanakan"), README.md (tabel API tanpa owner/laporan, konsol platform "menyusul"), frontend.md (tabel rute `/toko`, `/pengguna`, `/platform` masih "Direncanakan" dan path file salah). Hanya dokumen.
+
 ### 2026-12-10 — Tahap 7b, 7d, 7e: pengelolaan toko dan pengguna, halaman owner, konsol platform (Selesai)
 - 7b: `GET/POST/PUT /api/stores` (owner), `store_ids` pada `/api/users`, batas `max_stores`/`max_users` ditegakkan (`409`), `PlatformAuth` dan `POST /api/platform/auth/login`. 7e: `/api/platform/*` (katalog fitur, tenant, status, batas, modul). 7d dan 7e juga memuat UI: halaman `/toko` dan `/pengguna` (owner), konsol `/platform`.
 - Diuji: `go test -p 1 ./...` (CRUD dan batas toko, akses toko dan batas pengguna, pemisahan token platform/tenant, siklus hidup tenant, pembatas login platform), `tsc`, 48 tes frontend, build, dan 34 skenario Chrome (buat usaha di konsol, halaman Toko dan Pengguna, batas, kasir hanya toko yang diizinkan, matikan modul, tangguhkan dan aktifkan kembali) dengan tangkapan layar 1280 dan 390px. Hasil akhir berbeda dari rencana: halaman Toko dan Pengguna dibuka dari kartu "Kelola usaha" di Pengaturan (bukan menu utama), dan `GET /api/stores` hanya untuk owner. Belum diuji: tema gelap halaman baru.

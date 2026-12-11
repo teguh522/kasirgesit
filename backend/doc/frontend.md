@@ -74,9 +74,10 @@ Aturan responsif:
 | `/pengaturan` | [pages/Settings.tsx](../../frontend/src/pages/Settings.tsx) | semua; profil toko hanya admin dan online | Tahap 3 |
 | `/produk` | [pages/Products.tsx](../../frontend/src/pages/Products.tsx) | semua; tambah/ubah/hapus, barang masuk, dan impor CSV hanya admin dan online | Ada (barang masuk + impor: tahap 5b) |
 | `/laporan` | [pages/Reports.tsx](../../frontend/src/pages/Reports.tsx) | admin (menu disembunyikan untuk kasir; rute mengarahkan ke `/`); tahap 7: fitur `reports.sales`/`reports.stock` | Tahap 5 |
-| `/toko` | `pages/Stores.tsx` | owner | Tahap 7 (Direncanakan) |
-| `/pengguna` | `pages/Users.tsx` | owner | Tahap 7 (Direncanakan) |
-| `/platform` | `pages/platform/*` | platform admin (token terpisah, hanya online) | Tahap 7 (Direncanakan) |
+| `/pembelian` | `pages/Purchasing.tsx` | admin/owner; fitur `purchasing`; hanya online | Tahap 8 (Selesai) |
+| `/toko` | [pages/Stores.tsx](../../frontend/src/pages/Stores.tsx) | owner (dibuka dari kartu "Kelola usaha" di Pengaturan) | Tahap 7d (Selesai) |
+| `/pengguna` | [pages/Users.tsx](../../frontend/src/pages/Users.tsx) | owner (dibuka dari kartu "Kelola usaha" di Pengaturan) | Tahap 7d (Selesai) |
+| `/platform` | [pages/Platform.tsx](../../frontend/src/pages/Platform.tsx) | platform admin (token terpisah, hanya online) | Tahap 7e (Selesai) |
 
 Gerbang rute ada di [App.tsx](../../frontend/src/App.tsx): tanpa `user` → `Login`; selainnya `SyncProvider` + `AppShell`.
 
@@ -126,6 +127,7 @@ Mengikuti preview `CashierScreen` di design system.
 - Pilihan metode (grup tombol `aria-pressed`): Tunai, QRIS, Transfer.
 - Tunai: kolom "Uang diterima", tombol cepat (Uang pas dan pembulatan ke atas ke 10.000/50.000/100.000, maksimum 4 pilihan; fungsi `cashSuggestions`), **Kembalian** gaya `display`. Kurang → pesan "Uang diterima kurang Rp 5.000." dan tombol nonaktif.
 - QRIS/Transfer: teks "Pastikan pembayaran Rp X sudah masuk, lalu tandai lunas." + tombol "Tandai lunas".
+- Pintasan keyboard: lihat bagian Pintasan di bawah (Enter/F9 selesaikan, F10 selesaikan + cetak, sakelar cetak otomatis).
 - Sukses: tampilan hasil (badge "Lunas", total, kembalian bila tunai, nomor struk) dengan tombol **Cetak struk** dan **Transaksi baru** (utama).
 
 **Riwayat transaksi dan cetak ulang** (tahap 5c, Selesai)
@@ -140,7 +142,7 @@ Mengikuti preview `CashierScreen` di design system.
 - Prop `copy` (cetak ulang) menambah penanda "*** CETAK ULANG ***" dan waktu cetak ulang.
 - Isi: nama toko, alamat, nomor struk, waktu, kasir, daftar item (nama, qty × harga, subtotal), subtotal, diskon, total, metode, dibayar, kembalian, catatan kaki toko.
 
-**Pintasan** (aktif di halaman Kasir): `F2` fokus ke pencarian, `F4` tahan pesanan, `F9` bayar, `Esc` menutup dialog/sheet (bawaan dialog). Pintasan tidak aktif saat dialog terbuka. Hook: [hooks/useShortcuts.ts](../../frontend/src/hooks/useShortcuts.ts).
+**Pintasan** (aktif di halaman Kasir): `F2` fokus ke pencarian, `F4` tahan pesanan, `F9` bayar, `Esc` menutup dialog/sheet (bawaan dialog). Pintasan halaman tidak aktif saat dialog terbuka. **Di dialog Bayar (tahap 9):** `Enter` (saat fokus di kolom uang, bukan di tombol) atau `F9` = **Selesaikan pembayaran** / **Tandai lunas**, tanpa perlu mouse; sakelar **Cetak struk otomatis** (di atas tombol, bawaan mati, disimpan per perangkat di `kg.autoprint`) mencetak struk begitu transaksi tersimpan; `F10` = selesaikan **dan cetak struk** sekali ini. Di layar "Pembayaran selesai": fokus awal di **Transaksi baru** sehingga `Enter` memulai transaksi baru, `P` atau `F8` = cetak struk. Label tombol memuat petunjuk tombol, mis. "Selesaikan pembayaran (F9)". Hook: [hooks/useShortcuts.ts](../../frontend/src/hooks/useShortcuts.ts).
 
 **Komponen** ([components/pos/](../../frontend/src/components/pos/)): `ProductCard`, `CartPanel`, `QtyStepper`, `PaymentDialog`, `Receipt` (portal ke `<body>`), `HeldOrdersSheet`, `HistorySheet` (riwayat + cetak ulang), `DatePicker` (tombol + `Popover` + `Calendar` shadcn, lokal Indonesia, dipakai di Laporan), `ConfirmDialog` (konfirmasi aksi merusak, dipakai untuk Kosongkan dan Hapus pesanan tertahan), `RupiahInput` (kolom uang bersama, dipakai juga di form produk).
 
@@ -225,3 +227,26 @@ Tiga isian berurutan: **Kode usaha**, **Username**, **Sandi / PIN**. Kode usaha 
 - Kode: `pages/Platform.tsx`, `lib/platformApi.ts`. `App.tsx` merender konsol di luar `AuthProvider` bila path diawali `/platform`. Rute: `/platform` (daftar) dan `/platform/usaha/:id` (detail). Untuk pengelola Kasirgesit; **tidak memakai Dexie dan tidak offline**. Token disimpan di `kg.platformToken` (terpisah dari `kg.token`), gerbang dan layar login sendiri.
 - Daftar tenant (kode, nama, jenis usaha, status, jumlah toko/pengguna), form **Buat tenant** (usaha, toko pertama, owner), halaman detail: ubah nama/status/batas, dan daftar **Modul** berupa sakelar per fitur (fitur inti tampil terkunci aktif). Jenis usaha `restaurant` tampil nonaktif dengan keterangan "Segera hadir".
 - Menangguhkan tenant memakai dialog konfirmasi `variant="destructive"` yang menyebut dampak ("Semua pengguna usaha ini tidak bisa masuk atau mengirim transaksi").
+
+## Pembelian: supplier dan PO (tahap 8: Selesai)
+
+Rute `/pembelian`, menu **Pembelian** (ikon `Truck`) hanya untuk admin/owner **dan** tenant yang modul `purchasing`-nya aktif (`FEATURE.purchasing` di `lib/features.ts`); rute lain mengarahkan ke `/`. Hanya online: offline menampilkan kartu "Pembelian butuh internet. Sambungkan lalu muat ulang." Dua tab berbentuk chip (komponen `Chips`): **Pesanan** dan **Supplier**. Kode: `pages/Purchasing.tsx`, `components/pos/{SupplierForm,PurchaseOrderForm,PurchaseOrderSheet,ReceiveDialog}.tsx`, `lib/purchasing.ts` (tipe, label status, hitung total, validasi; diuji).
+
+**Tab Pesanan.** Baris atas: chip filter status (Semua, Draf, Dipesan, Sebagian, Diterima, Dibatalkan), kolom cari (nomor PO atau supplier), tombol utama **Buat PO** (40px). Tabel: No. PO, Supplier, Status, Dibuat, Perkiraan tiba, Diterima (`diterima/dipesan`), Total (rata kanan, `num`); di HP dapat digeser horizontal. Klik baris membuka **detail** (Sheet). Badge status selalu kata + ikon: Draf `info`, Dipesan `info`, Sebagian `warning`, Diterima `success`, Dibatalkan `danger`. Keadaan kosong: "Belum ada pesanan pembelian. Tekan Buat PO untuk memesan barang ke supplier."
+
+**Form PO** (Sheet, dipakai untuk buat dan ubah draf): Supplier (Select, hanya yang aktif; bila belum ada supplier, tautan "Tambah supplier di tab Supplier"), Perkiraan tiba (`DatePicker`, opsional, bisa dikosongkan), Catatan, lalu **daftar barang**: kolom cari produk (nama atau barcode, dari data produk lokal, maks 8 hasil; produk yang sudah ada di PO tidak muncul lagi), tiap baris menampilkan nama + barcode, Jumlah (angka bulat), Harga beli (`RupiahInput`, terisi harga beli produk saat ditambahkan), subtotal, dan tombol ikon "Hapus baris". **Total** tampil di bawah. Tombol **Simpan draf**. Error dari server ditampilkan apa adanya (sudah berbahasa Indonesia).
+
+**Detail PO** (Sheet): nomor + badge status, supplier (dengan telepon), tanggal dibuat/dipesan, perkiraan tiba, catatan, tabel barang (Dipesan, Diterima, Harga, Subtotal) dan Total. Aksi menurut status (satu tombol utama per area):
+- `draft`: **Pesan ke supplier** (utama), Ubah, Batalkan PO.
+- `ordered`: **Terima barang** (utama), Cetak PO, Batalkan PO.
+- `partial`: **Terima barang** (utama), Selesaikan (sisa tidak datang), Cetak PO.
+- `received`, `cancelled`: Cetak PO saja.
+**Batalkan PO** dan **Selesaikan** adalah aksi tak terbalik: tombol `variant="destructive"` (bergaris) dengan ikon + kata kerja, memakai `ConfirmDialog` yang menjelaskan akibatnya.
+
+**Dialog Terima barang:** daftar baris yang masih ada sisanya, tiap baris punya kolom jumlah diterima (awal = sisa, 0 sampai sisa) dan keterangan "Harga beli produk menjadi Rp X". Catatan opsional. Tombol **Terima barang** nonaktif selama proses dan bila semua jumlah 0. Setelah berhasil: toast "Barang diterima. Stok diperbarui.", detail PO diperbarui, dan sinkronisasi dipicu agar stok lokal ikut naik.
+
+**Cetak PO:** `window.print()` dengan tata letak A4 `.report-print` (nama toko dan alamat, "Pesanan pembelian", nomor, tanggal, perkiraan tiba, supplier beserta alamat/telepon, tabel No/Produk/Jumlah/Satuan/Harga/Jumlah, total, catatan). Menyembunyikan elemen layar lewat `@media print` seperti laporan.
+
+**Tab Supplier.** Tombol **Tambah supplier**, kolom cari, tabel (Nama, Telepon, Alamat, Status: badge Aktif `success` / Nonaktif `warning` dengan kata + ikon). Klik baris membuka dialog `SupplierForm` (Nama*, Telepon, Alamat, Catatan, sakelar Aktif). Dialog ubah memuat tombol **Hapus supplier** (`destructive`, ikon, konfirmasi); pesan `409` dari server (masih punya PO terbuka) ditampilkan di dalam dialog.
+
+Tinggi tombol 40px (48px tidak dipakai di halaman admin), sama dalam satu baris/grup. Di HP (< 640px): tab dan filter membagi lebar, tombol aksi detail PO selebar layar dan bertumpuk (satu utama di atas), tabel digeser horizontal, halaman tidak boleh bergeser horizontal.

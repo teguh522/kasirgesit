@@ -86,7 +86,7 @@ Bentuk yang sama dipakai untuk transaksi **lokal** di IndexedDB (lihat [offline-
 `id uuid PK`, `sale_id uuid` (FK, hapus berantai), `store_id`, `method` (`cash` | `qris` | `transfer`), `amount bigint` (bagian dari total yang dialokasikan ke metode ini; bukan uang diterima).
 
 ### stock_movements
-`id uuid PK`, `store_id`, `product_id uuid` (index), `qty_change int` (negatif = keluar), `reason` (`sale` | `restock` | `adjustment`), `ref_id uuid` (index; id penjualan bila `reason = sale`, kosong untuk `restock`), `note` (teks ≤ 200, bawaan kosong; diisi pada `restock`), `created_at`. Kartu stok; **`products.stock` tetap angka utama** (diperbarui bersamaan dengan baris ini dalam satu transaksi database).
+`id uuid PK`, `store_id`, `product_id uuid` (index), `qty_change int` (negatif = keluar), `reason` (`sale` | `restock` | `adjustment`), `ref_id uuid` (index; id penjualan bila `reason = sale`; id PO bila `restock` berasal dari penerimaan PO (tahap 8); kosong untuk barang masuk manual), `note` (teks ≤ 200, bawaan kosong; diisi pada `restock`), `created_at`. Kartu stok; **`products.stock` tetap angka utama** (diperbarui bersamaan dengan baris ini dalam satu transaksi database).
 
 ## Tabel shift (tahap 5: Ada)
 
@@ -137,3 +137,46 @@ Pengelola platform Kasirgesit (bukan pengguna tenant). `id uuid`, `username` (un
 
 ### Tanpa migrasi data lama
 Belum ada data produksi, jadi tahap 7 **tidak membawa migrasi dari skema satu-toko**: database dibuat ulang dari nol (`AutoMigrate` membuat semua tabel). Database pengembangan lama harus dibuang dulu (`docker compose down -v`, lalu `up -d db`) karena kolom `users.store_id` lama bersifat wajib dan akan menggagalkan pembuatan pengguna. Tenant pertama (mis. Hasna Mart) dibuat lewat konsol platform (7e) atau `tenancy.CreateTenant`. Bila kelak ada skema yang berubah pada data hidup, tambahkan langkah migrasi manual pada saat itu dan catat di [changelog.md](changelog.md).
+
+## Supplier dan PO (tahap 8: Selesai)
+
+Kode: `backend/internal/models/purchasing.go`. Semua tabel per toko (`store_id`), tanpa `tenant_id`. Dibuat oleh `AutoMigrate`; tidak ada migrasi data.
+
+### suppliers
+| Kolom | Tipe | Catatan |
+| --- | --- | --- |
+| id | uuid PK | |
+| store_id | uint, index, wajib | |
+| name | text, wajib | ≤ 100; unik per toko tak peka huruf (diperiksa di handler, `409`) |
+| phone, address, note | text | ≤ 30, 255, 200 |
+| active | bool, default true | nonaktif tidak bisa dipilih untuk PO baru |
+| created_at, updated_at, deleted_at | timestamptz | soft delete (PO lama merujuknya) |
+
+### purchase_orders
+| Kolom | Tipe | Catatan |
+| --- | --- | --- |
+| id | uuid PK | |
+| store_id | uint, index, wajib | |
+| number | text, wajib | `PO-YYYYMMDD-NNNN`; indeks unik (`store_id`, `number`) |
+| supplier_id | uuid, index, wajib | merujuk `suppliers` (termasuk yang sudah dihapus) |
+| status | text, index, wajib | `draft` / `ordered` / `partial` / `received` / `cancelled` |
+| expected_date | date, null | perkiraan barang tiba |
+| note | text | ≤ 200 |
+| total | bigint | Σ `line_total`, dihitung server |
+| created_by | uuid | pembuat |
+| ordered_at, completed_at | timestamptz, null | `completed_at` terisi saat `received` atau `cancelled` |
+| created_at, updated_at | timestamptz | |
+
+### purchase_order_items
+| Kolom | Tipe | Catatan |
+| --- | --- | --- |
+| id | uuid PK | |
+| purchase_order_id | uuid, index, wajib | |
+| product_id | uuid, index, wajib | tanpa produk ganda dalam satu PO |
+| barcode, name, unit | text | snapshot dari produk saat PO dibuat |
+| qty_ordered | int, wajib | 1..1.000.000 |
+| qty_received | int, default 0 | 0..`qty_ordered`; bertambah lewat `/receive` |
+| unit_cost | bigint, wajib | harga beli per satuan (rupiah, ≤ 1.000.000.000) |
+| line_total | bigint | `qty_ordered × unit_cost` |
+
+Penerimaan barang **tidak** punya tabel sendiri: tiap penerimaan menjadi baris `stock_movements` (`reason = restock`, `ref_id` = id PO, `note` memuat nomor PO) sehingga ikut laporan stok ("Masuk") dan kartu stok tanpa jalur baru. (`ref_id` kini juga bisa berisi id PO untuk `restock`.)

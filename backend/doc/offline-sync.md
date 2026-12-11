@@ -30,7 +30,7 @@ Sampai tahap 6: satu database `kasirgesit` (versi 1 sampai 3). **Tahap 7 memecah
 
 **Aturan mengubah skema:** jangan edit `version(1)`. Tambah `version(2).stores({...})` (+ `upgrade` bila perlu), dan catat di [changelog.md](changelog.md).
 
-Penyimpanan lain di `localStorage`: `kg.token` (JWT), `kg.user` (data user sesi), `kg.theme` (`light`|`dark`), `kg.paper` (lebar kertas struk `58`|`80`, per perangkat). Tahap 7 menambah `kg.session` (JSON `{tenant, stores, active_store_id, features}` dari login/`/me`, dipakai saat offline) dan `kg.tenantCode` (kode usaha terakhir, untuk mengisi form login).
+Penyimpanan lain di `localStorage`: `kg.token` (JWT), `kg.user` (data user sesi), `kg.theme` (`light`|`dark`), `kg.paper` (lebar kertas struk `58`|`80`, per perangkat), `kg.autoprint` (`1` bila "Cetak struk otomatis" di dialog Bayar dicentang, per perangkat). Tahap 7 menambah `kg.session` (JSON `{tenant, stores, active_store_id, features}` dari login/`/me`, dipakai saat offline) dan `kg.tenantCode` (kode usaha terakhir, untuk mengisi form login).
 
 ## Pull produk (ada)
 
@@ -169,6 +169,9 @@ Keduanya **hanya online dan khusus admin**, tidak ada antrean offline (seperti t
 3. tarik profil toko + produk.
 
 Shift lebih dulu karena server menolak transaksi dengan `shift_id` yang belum dikenal. Pemetaan hasil sama dengan transaksi: `created`/`updated`/`duplicate` → `synced`; `rejected` → `failed` (+ `sync_error`, muncul di kartu Sinkronisasi dengan tombol "Coba kirim lagi"); `error`/jaringan → tetap `pending` dan berhenti. Bila `pushShifts` gagal karena jaringan, `pushSales` tidak dijalankan.
+
+## Supplier dan PO (tahap 8)
+Online saja, seperti Laporan dan Barang masuk: tidak ada tabel Dexie baru dan tidak ada outbox. Halaman Pembelian meminta data langsung ke server; offline menampilkan "Pembelian butuh internet". Daftar produk untuk memilih barang di PO diambil dari tabel `products` lokal (hasil pull). Setelah barang diterima, klien memicu sinkronisasi agar stok dan harga beli terbaru ikut tertarik ke perangkat.
 
 ## Pemisahan data per toko (tahap 7)
 

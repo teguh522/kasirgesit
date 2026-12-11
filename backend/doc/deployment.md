@@ -38,9 +38,9 @@ docker compose -f docker-compose.prod.yml ps          # app dan db "healthy"
 curl http://127.0.0.1:8080/api/health                 # {"status":"ok"}
 ```
 
-Lalu pasang nginx dan HTTPS (lihat bagian berikut). Buka `https://DOMAIN`, masuk dengan `ADMIN_USERNAME` / `ADMIN_PASSWORD`. `ADMIN_PASSWORD` hanya dipakai **sekali** (saat belum ada admin); mengubahnya di `.env` sesudahnya tidak mengganti sandi admin.
+Lalu pasang nginx dan HTTPS (lihat bagian berikut).
 
-**Sejak tahap 7 (Direncanakan):** seed admin/toko dari `.env` diganti **platform admin**. Buka `https://DOMAIN/platform`, masuk dengan `PLATFORM_ADMIN_USERNAME` / `PLATFORM_ADMIN_PASSWORD`, lalu buat tenant (usaha), toko pertama, dan akun owner dari sana. Pengguna toko masuk di `https://DOMAIN` dengan kode usaha.
+**Tahap 7:** tidak ada lagi admin/toko awal dari `.env` (`ADMIN_*` dan `STORE_NAME` dihapus). Buka `https://DOMAIN/platform`, masuk dengan `PLATFORM_ADMIN_USERNAME` / `PLATFORM_ADMIN_PASSWORD` (dipakai **sekali**, saat belum ada platform admin; mengubahnya di `.env` sesudahnya tidak mengganti sandi yang sudah dibuat), lalu buat tenant (usaha), toko pertama, dan akun owner dari sana. Pengguna toko masuk di `https://DOMAIN` dengan kode usaha.
 
 ### nginx dan HTTPS
 
@@ -70,9 +70,7 @@ Hal penting di konfigurasi itu (jangan dihapus, dan pertahankan bila certbot men
 | `DOMAIN` | ya | nama domain (mis. `kasirgesit.com`); dipakai untuk `CORS_ORIGINS` (`https://DOMAIN`) |
 | `POSTGRES_PASSWORD` | ya | sandi database. **Pakai heksadesimal** (`openssl rand -hex 24`): sandi dengan spasi atau tanda kutip merusak DSN |
 | `JWT_SECRET` | ya | ≥ 32 karakter acak (`openssl rand -hex 32`). Mengganti nilainya mengeluarkan semua pengguna (token lama tidak berlaku) |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | ya | admin pertama (≥ 8 karakter) |
-| `STORE_NAME` | tidak | nama toko saat seed pertama (bawaan `Hasna Mart`); **dihapus di tahap 7** |
-| `PLATFORM_ADMIN_USERNAME` / `PLATFORM_ADMIN_PASSWORD` | disarankan (tahap 7) | platform admin pertama (sandi ≥ 12 karakter); dipakai sekali, saat belum ada platform admin. Bila kosong, server tetap jalan tetapi tanpa platform admin (konsol platform baru ada di 7e); bila diisi kurang dari 12 karakter, server menolak start |
+| `PLATFORM_ADMIN_USERNAME` / `PLATFORM_ADMIN_PASSWORD` | disarankan (tahap 7) | platform admin pertama (sandi ≥ 12 karakter); dipakai sekali, saat belum ada platform admin. Bila kosong, server tetap jalan tetapi tanpa platform admin (konsol `/platform` tidak bisa dimasuki; tenant tetap bisa dibuat lewat `cmd/seed-tenant`); bila diisi kurang dari 12 karakter, server menolak start |
 | `APP_PORT` | tidak | port `app` di `127.0.0.1` host (bawaan 8080); samakan dengan `proxy_pass` nginx |
 
 `DB_DSN`, `CORS_ORIGINS`, `PORT`, dan `TRUSTED_PROXY=true` diatur oleh `docker-compose.prod.yml`; tidak perlu diisi di `.env`.

@@ -21,6 +21,7 @@ const (
 	InventoryImport  = "inventory.import"
 	ReportsSales     = "reports.sales"
 	ReportsStock     = "reports.stock"
+	Purchasing       = "purchasing"
 )
 
 const (
@@ -45,6 +46,7 @@ var Catalog = []Feature{
 	{Sync, "Sinkronisasi", "Kirim transaksi dan tarik produk.", "Inti", true},
 	{InventoryRestock, "Barang masuk", "Tambah stok produk dan catat harga beli.", "Stok", false},
 	{InventoryImport, "Impor produk (CSV)", "Tambah atau perbarui produk dari file CSV.", "Stok", false},
+	{Purchasing, "Pembelian (supplier dan PO)", "Data supplier, pesanan pembelian, dan penerimaan barang yang menambah stok.", "Stok", false},
 	{ReportsSales, "Laporan penjualan", "Omzet, laba kotor, per metode bayar, per kasir, dan produk terlaris.", "Laporan", false},
 	{ReportsStock, "Laporan stok", "Stok saat ini, nilai persediaan, dan pergerakan stok.", "Laporan", false},
 }
@@ -52,7 +54,7 @@ var Catalog = []Feature{
 // Presets: modul yang aktif saat tenant dibuat, menurut jenis usaha.
 // restaurant sengaja kosong dan belum bisa dipilih (lihat Selectable).
 var Presets = map[string][]string{
-	BusinessRetail:     {InventoryRestock, InventoryImport, ReportsSales, ReportsStock},
+	BusinessRetail:     {InventoryRestock, InventoryImport, Purchasing, ReportsSales, ReportsStock},
 	BusinessRestaurant: {},
 }
 

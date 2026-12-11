@@ -26,6 +26,7 @@ describe("hasFeature", () => {
       import: "inventory.import",
       reportsSales: "reports.sales",
       reportsStock: "reports.stock",
+      purchasing: "purchasing",
     })
   })
 })

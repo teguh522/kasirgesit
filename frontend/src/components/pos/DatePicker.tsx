@@ -32,10 +32,11 @@ interface DatePickerProps {
 
 export function DatePicker({ id: htmlId, value, onChange, max, min, className }: DatePickerProps) {
   const [open, setOpen] = useState(false)
-  const selected = parse(value)
-  const label = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric" }).format(selected)
+  // value kosong = belum ada tanggal (untuk isian opsional).
+  const selected = value ? parse(value) : undefined
+  const label = selected ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric" }).format(selected) : "Pilih tanggal"
   // Di layar sempit dipendekkan agar dua pemilih muat berdampingan.
-  const short = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(selected)
+  const short = selected ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(selected) : "Pilih tanggal"
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -49,7 +50,7 @@ export function DatePicker({ id: htmlId, value, onChange, max, min, className }:
           locale={id}
           weekStartsOn={1}
           selected={selected}
-          defaultMonth={selected}
+          defaultMonth={selected ?? new Date()}
           disabled={[...(max ? [{ after: parse(max) }] : []), ...(min ? [{ before: parse(min) }] : [])]}
           onSelect={(d) => {
             if (!d) return

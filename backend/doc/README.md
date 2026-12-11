@@ -34,6 +34,7 @@ Folder ini adalah **sumber kebenaran** untuk seluruh tim. Aturannya: **dokumenta
 | 5e | Laporan stok | Selesai |
 | 6 | Docker Compose produksi, satu binary, HTTPS, backup | Selesai |
 | 7 | SaaS multi-tenant (tenant, banyak toko, peran owner), modul per jenis usaha, konsol platform | Selesai (7a sampai 7e) |
+| 8 | Supplier dan PO (modul `purchasing`) | Selesai |
 
 ## Istilah
 

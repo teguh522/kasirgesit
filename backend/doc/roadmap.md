@@ -77,6 +77,14 @@ Keputusan: login dengan kode usaha; satu database bersama (`tenant_id` hanya di 
 
 Di luar tahap 7 (ditunda): pendaftaran tenant mandiri, paket/penagihan, katalog produk bersama antar toko, laporan gabungan lintas toko, Row-Level Security Postgres, modul restoran (meja, dapur), dan pencabutan sesi dari server.
 
+## Tahap 8 — Supplier dan PO (Selesai)
+Modul baru `purchasing` (per toko, hanya online). Rancangan: [api.md](api.md#supplier-dan-po-tahap-8-modul-purchasing), [data-model.md](data-model.md#supplier-dan-po-tahap-8-direncanakan), [frontend.md](frontend.md#pembelian-supplier-dan-po-tahap-8-direncanakan), [security.md](security.md#supplier-dan-po-tahap-8), [offline-sync.md](offline-sync.md#supplier-dan-po-tahap-8).
+
+- **8a Backend** (Selesai): kunci fitur `purchasing` di katalog dan preset `retail`; model `Supplier`, `PurchaseOrder`, `PurchaseOrderItem`; handler supplier dan PO (buat, ubah draf, pesan, terima sebagian atau penuh, selesaikan, batalkan); penerimaan menambah stok, mengganti harga beli, dan menulis `stock_movements`. Tes: alur status, penerimaan bertahap, batas sisa, klik ganda (kunci baris), isolasi toko dan tenant, fitur mati (`403`).
+- **8b Frontend** (Selesai): halaman `/pembelian` (tab Pesanan dan Supplier), form PO, detail dan aksi, dialog terima barang, cetak PO.
+- Di luar tahap 8 (ditunda): hutang dan pembayaran ke supplier, retur ke supplier, harga per supplier/riwayat harga, PO offline, pengiriman PO lewat email/WhatsApp, riwayat penerimaan per PO sebagai daftar tersendiri (kini lewat kartu stok), dan kunci idempotensi.
+- Catatan rilis: tenant yang **sudah ada** tidak otomatis mendapat modul ini; nyalakan `purchasing` di konsol platform.
+
 ## Sebelum dipakai di toko (belum terverifikasi)
 Bukan fitur baru; semuanya belum pernah dicoba di lingkungan nyata. Centang di sini setelah dicoba dan catat hasilnya.
 - [ ] **Pemindai barcode USB**: scan di layar Kasir dan Produk, termasuk barcode yang tidak ditemukan.
@@ -96,7 +104,7 @@ Urutan menurut manfaat untuk toko dan seberapa mungkin dibutuhkan; belum dijadwa
 | Tinggi | **Stok opname** | Mencocokkan stok fisik dengan sistem; kini stok hanya bisa ditambah lewat barang masuk. Akan memakai `stock_movements.reason = adjustment` (sudah tercantum di [data-model.md](data-model.md)). |
 | Tinggi | **Ganti sandi mandiri dan kelola kasir** | Sandi/PIN belum bisa diubah pengguna. Kelola kasir dari aplikasi masuk tahap 7d (halaman Pengguna untuk owner); ganti sandi mandiri tetap ditunda. Lihat "Yang belum ada" di [security.md](security.md#yang-belum-ada-catat-sebelum-dibangun). |
 | Sedang | **Log aktivitas** | Menutup risiko yang diterima di [security.md](security.md): cetak ulang struk, impor produk, transaksi dengan harga yang dipilih sendiri, dan void/ubah harga tidak berjejak. |
-| Sedang | **Supplier dan PO** | Barang masuk kini tanpa data pemasok. |
+| (masuk Tahap 8) | **Supplier dan PO** | Dikerjakan sebagai Tahap 8. Hutang/pembayaran supplier dan retur ke supplier tetap ditunda. |
 | Sedang | **Pengelolaan kategori sebagai tabel** | Kategori masih teks bebas di produk, rawan salah ketik. |
 | Rendah | **Promo, member/poin** | Tambahan untuk pelanggan; belum mendesak. |
 | Rendah | **Printer ESC/POS langsung** | `window.print()` cukup untuk MVP. |

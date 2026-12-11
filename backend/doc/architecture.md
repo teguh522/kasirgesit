@@ -101,8 +101,8 @@ Pemilik platform menentukan fitur mana yang terbuka untuk tiap tenant. Aturannya
 
 - **Katalog fitur ada di kode, bukan di database**: `backend/internal/features` (Go) dan `frontend/src/lib/features.ts` (TypeScript), dengan kunci yang sama. Tiap fitur: `key`, label Indonesia, keterangan, kelompok, dan `core`.
 - **Inti (`core`, selalu aktif, tidak tersimpan di database):** `pos.cashier`, `catalog.products`, `shift`, `settings`, `sync`.
-- **Modul (bisa dimatikan per tenant):** `inventory.restock` (barang masuk), `inventory.import` (impor CSV), `reports.sales` (laporan penjualan), `reports.stock` (laporan stok).
-- **Preset menurut `business_type`**, juga di kode: `retail` = keempat modul di atas; `restaurant` = kosong dan belum bisa dipilih. Saat tenant dibuat, `tenant_features` diisi dari preset; pemilik platform bisa menyalakan/mematikan modul per tenant di konsol.
+- **Modul (bisa dimatikan per tenant):** `inventory.restock` (barang masuk), `inventory.import` (impor CSV), `reports.sales` (laporan penjualan), `reports.stock` (laporan stok), `purchasing` (supplier dan PO, tahap 8).
+- **Preset menurut `business_type`**, juga di kode: `retail` = kelima modul di atas; `restaurant` = kosong dan belum bisa dipilih. Saat tenant dibuat, `tenant_features` diisi dari preset (modul baru yang ditambahkan ke preset **tidak otomatis** menyala untuk tenant yang sudah ada: nyalakan di konsol platform); pemilik platform bisa menyalakan/mematikan modul per tenant di konsol.
 - **Penegakan:** backend memakai middleware `RequireFeature("kunci")` per route (`403` bila mati); frontend menyembunyikan menu, rute, tab, dan tombol lewat `hasFeature()`. Daftar fitur dikirim di login dan `GET /api/me` dan disimpan di perangkat untuk offline.
 - **Menambah modul baru (mis. restoran) tanpa menyentuh inti:** (1) daftarkan kunci di katalog Go dan TypeScript, (2) tambah tabel/handler dengan `RequireFeature`, (3) tambah halaman/menu dengan properti `feature`, (4) masukkan ke preset jenis usaha yang berhak. Modul restoran dan void/opname memakai jalan ini.
 - Ruang lingkup tahap 7: hanya `retail`. Modul restoran **tidak** dibangun; hanya jalurnya yang disiapkan.

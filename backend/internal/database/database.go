@@ -32,6 +32,7 @@ func Models() []any {
 		&models.Tenant{}, &models.PlatformUser{},
 		&models.Store{}, &models.User{}, &models.UserStore{}, &models.TenantFeature{}, &models.Product{},
 		&models.Sale{}, &models.SaleItem{}, &models.Payment{}, &models.StockMovement{}, &models.Shift{},
+		&models.Supplier{}, &models.PurchaseOrder{}, &models.PurchaseOrderItem{},
 	}
 }
 
