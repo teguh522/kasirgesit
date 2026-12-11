@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -17,7 +18,7 @@ func (e *tenantEnv) changePw(tok, cur, next string) (int, string) {
 func TestChangePassword_Flow(t *testing.T) {
 	e := newTenantEnv(t)
 	tok := e.tokenFor("usaha-a")
-	if s, b := e.changePw(tok, "rahasia123", "baru-rahasia-456"); s != 204 {
+	if s, b := e.changePw(tok, "rahasia123", "baru-rahasia-456"); s != 200 {
 		t.Fatalf("ganti sandi: %d %s", s, b)
 	}
 	if s, _ := e.login("usaha-a", "owner", "rahasia123"); s != 401 {
@@ -26,9 +27,9 @@ func TestChangePassword_Flow(t *testing.T) {
 	if s, _ := e.login("usaha-a", "owner", "baru-rahasia-456"); s != 200 {
 		t.Fatalf("sandi baru harus bisa masuk, dapat %d", s)
 	}
-	// token lama tetap berlaku (tidak ada pencabutan)
-	if s, _ := e.do("GET", "/api/me", tok, nil); s != 200 {
-		t.Fatalf("token lama: %d", s)
+	// token lama dicabut (tahap 16)
+	if s, _ := e.do("GET", "/api/me", tok, nil); s != 401 {
+		t.Fatalf("token lama harus 401, dapat %d", s)
 	}
 	// tenant lain tidak terpengaruh
 	if s, _ := e.login("usaha-b", "owner", "rahasia123"); s != 200 {
@@ -74,7 +75,7 @@ func TestChangePassword_CashierPIN(t *testing.T) {
 	if s, b := e.changePw(tok, "1234", "123"); s != 422 || !strings.Contains(b, "PIN baru minimal 4") {
 		t.Fatalf("PIN pendek: %d %s", s, b)
 	}
-	if s, b := e.changePw(tok, "1234", "5678"); s != 204 {
+	if s, b := e.changePw(tok, "1234", "5678"); s != 200 {
 		t.Fatalf("PIN baru: %d %s", s, b)
 	}
 	if s, _ := e.login("usaha-a", "kasir", "5678"); s != 200 {
@@ -98,4 +99,10 @@ func TestChangePassword_RateLimited(t *testing.T) {
 	if s, _ := e.login("usaha-a", "owner", "rahasia123"); s != 200 {
 		t.Fatalf("login ikut terkunci: %d", s)
 	}
+}
+
+func tokenIn(body string) string {
+	var out struct{ Token string }
+	_ = json.Unmarshal([]byte(body), &out)
+	return out.Token
 }

@@ -121,6 +121,17 @@ export interface HeldOrder {
   discount: number
 }
 
+/** Peristiwa perangkat yang menunggu dikirim ke log aktivitas (offline-sync.md, tahap 17). */
+export interface QueuedActivity {
+  id: string
+  type: "receipt.reprint"
+  /** Waktu kejadian menurut perangkat (ISO). */
+  at: string
+  user_id: string
+  receipt_no: string
+  created_at: string
+}
+
 export interface MetaRow {
   key: string
   value: string
@@ -133,6 +144,7 @@ class KasirDB extends Dexie {
   sales!: EntityTable<Sale, "id">
   heldOrders!: EntityTable<HeldOrder, "id">
   shifts!: EntityTable<Shift, "id">
+  activityQueue!: EntityTable<QueuedActivity, "id">
 
   constructor(name: string) {
     super(name)
@@ -143,6 +155,8 @@ class KasirDB extends Dexie {
       heldOrders: "id, held_at",
       shifts: "id, opened_at, sync_status",
     })
+    // Tahap 17: antrean peristiwa untuk log aktivitas. Jangan ubah version(1).
+    this.version(2).stores({ activityQueue: "id, created_at" })
   }
 }
 

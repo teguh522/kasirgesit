@@ -79,7 +79,7 @@ Produksi wajib HTTPS (sertifikat dan blok TLS ditulis `certbot --nginx` di serve
 
 ## Cetak ulang struk (tahap 5c)
 
-- Admin dan kasir boleh mencetak ulang struk transaksi di perangkat ini. Salinan **ditandai "CETAK ULANG"** dan memuat waktu cetak ulang, tetapi tindakan **tidak dicatat** di mana pun (tidak ada log audit, belum ada hitungan cetak ulang). Risiko yang diterima di MVP: salinan struk bisa dicetak berulang tanpa jejak; log aktivitas ada di daftar "belum ada".
+- Admin dan kasir boleh mencetak ulang struk transaksi di perangkat ini. Salinan **ditandai "CETAK ULANG"** dan memuat waktu cetak ulang. Sejak tahap 17 setiap cetak ulang masuk antrean di perangkat dan dikirim ke server saat tersambung (`POST /api/sync/activity`), lalu tampil di log aktivitas owner. Risiko yang diterima: perangkat yang tidak pernah tersambung tidak melaporkan; staf yang menghapus data browser sebelum sinkron menghilangkan peristiwa yang belum terkirim; pelaku dan waktu cetak berasal dari perangkat (pelaku divalidasi sebagai pengguna aktif usaha ini, waktu catat adalah waktu server menerima).
 - Hanya membaca data lokal; tidak ada endpoint server baru.
 
 ## Shift dan laporan (tahap 5)
@@ -114,16 +114,21 @@ Produksi wajib HTTPS (sertifikat dan blok TLS ditulis `certbot --nginx` di serve
 - `POST /api/auth/change-password` untuk semua peran; mengubah **hanya** sandi milik pengguna di token (`sub`), tidak ada ID dari klien.
 - Wajib menyertakan sandi lama (melindungi dari perangkat yang ditinggal dalam keadaan masuk). Salah sandi lama dihitung ke pembatas login (5/menit per tenant+username+IP) dan memakai pesan yang sama untuk semua kegagalan sandi.
 - Aturan panjang sama dengan pengelolaan pengguna (admin/owner 8, PIN kasir 4); maksimal 72 byte karena bcrypt.
-- Risiko yang diterima: token lama (maks 8 jam) dan perangkat lain yang sedang masuk tetap berlaku setelah sandi diganti; login offline di perangkat lain tetap menerima sandi lama sampai perangkat itu login online sekali lagi (hash lokal hanya diperbarui di perangkat yang mengganti). Tuntas bersama pencabutan token.
+- Setelah sandi diganti, token di perangkat lain dicabut (tahap 16). Sisa risiko: login **offline** di perangkat lain tetap menerima sandi lama sampai perangkat itu terhubung ke server (hash lokal hanya diperbarui di perangkat yang mengganti); begitu online, token ditolak dan pengguna harus masuk dengan sandi baru.
 - Pemilik yang lupa sandi masih dibantu platform admin; admin/kasir dibantu owner lewat halaman Pengguna.
+
+## Pencabutan sesi (tahap 16)
+- Token memuat `tv` (versi sesi) dari `users.token_version`. `TenantGuard` dan `switch-store` menolak token yang `tv`-nya berbeda dari database atau yang penggunanya nonaktif (sebelumnya token pengguna nonaktif tetap berlaku sampai kedaluwarsa). Rincian pemicu: [api.md](api.md#pencabutan-sesi-tahap-16).
+- Pemicu: ganti sandi sendiri, `POST /api/auth/logout-all`, dan owner mengganti sandi, peran, status, atau akses toko pengguna. Perangkat yang melakukan ganti sandi/logout-all menerima token baru.
+- Cache pengguna di `TenantGuard` (30 detik) dikosongkan seketika saat versi berubah di proses yang sama. Bila server dijalankan sebagai beberapa proses, pencabutan di proses lain berlaku paling lambat 30 detik.
+- Tidak tercakup: sesi **offline** di perangkat (login offline memakai hash lokal, tanpa server) baru berakhir saat perangkat terhubung; token platform admin (konsol platform) tidak berversi; owner/admin tidak bisa mencabut sesi pengguna lain tanpa mengganti sandi atau menonaktifkannya.
 
 ## Log aktivitas (tahap 15)
 - Server mencatat tindakan sensitif (produk, harga, stok, impor, PO, opname, retur, pengguna, toko, ganti sandi) ke `activity_logs` dengan pelaku, peran, toko, dan waktu dari **token**, bukan dari input klien. Daftar tindakan: [api.md](api.md#log-aktivitas-tahap-15).
-- Hanya `owner` yang bisa membaca (`GET /api/activity-logs`, difilter `tenant_id`); aplikasi tidak punya jalur mengubah atau menghapus catatan. Ringkasan tidak memuat sandi, hash, atau token.
+- Hanya `owner` yang bisa membaca (`GET /api/activity-logs`, difilter `tenant_id`); aplikasi tidak punya jalur mengubah atau menghapus catatan **kecuali pemangkasan otomatis oleh server** (tahap 18): catatan lebih tua dari 6 bulan (`ACTIVITY_RETENTION_DAYS`, bawaan 183 hari) dihapus setiap hari, tanpa tombol atau endpoint yang bisa dipicu pengguna, sehingga tidak ada cara bagi staf maupun owner untuk menghapus catatan tertentu lebih awal. Owner bisa mengunduh CSV (`GET /api/activity-logs/export`); unduhan itu sendiri dicatat (`activity.export`). Hasil ekspor adalah salinan di luar kendali aplikasi: simpan dengan wajar. Ringkasan tidak memuat sandi, hash, atau token.
 - Best-effort: kegagalan menulis log tidak menggagalkan tindakan. Tabel diubah langsung di database oleh orang yang punya akses server tetap mungkin; log ini mencegah penyalahgunaan oleh staf aplikasi, bukan oleh operator server.
-- **Belum tercakup:** cetak ulang struk (terjadi di perangkat, tanpa server), transaksi penjualan dengan harga pilihan sendiri (sudah terlihat di data transaksi: `synced_by`, `device_id`), login berhasil/gagal, dan pembatalan transaksi (belum ada fiturnya; retur tercatat).
+- **Tahap 17 menambah:** login berhasil (`auth.login`, dengan alamat IP) dan penguncian akun (`auth.login_locked`, sekali saat kegagalan ke-5; kegagalan biasa **tidak** dicatat agar tabel tidak dibanjiri penebak sandi), serta cetak ulang struk dari perangkat (`receipt.reprint`). Alamat IP hanya terbaca oleh owner dan ikut aturan `TRUSTED_PROXY`.
+- **Belum tercakup:** transaksi penjualan dengan harga pilihan sendiri (sudah terlihat di data transaksi: `synced_by`, `device_id`), kegagalan login biasa, dan pembatalan transaksi (belum ada fiturnya; retur tercatat).
 
 ## Yang belum ada (catat sebelum dibangun)
 
-- Pencabutan token/sesi dari server (token berlaku sampai kedaluwarsa).
-- Log aktivitas untuk cetak ulang struk dan login (tahap 15 hanya mencatat tindakan di server).

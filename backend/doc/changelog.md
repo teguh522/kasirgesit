@@ -2,6 +2,24 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-12 — Tahap 18: Pemangkasan dan ekspor log aktivitas (Selesai)
+- Server menghapus otomatis `activity_logs` lebih tua dari 6 bulan (env baru `ACTIVITY_RETENTION_DAYS`, bawaan 183, `0` = tanpa batas; tugas harian, bertahap). Endpoint baru `GET /api/activity-logs/export` (CSV, owner, maks 20.000 baris; unduhan dicatat sebagai `activity.export`); daftar log memuat `retention_days`. Tombol "Unduh CSV" dan keterangan masa simpan di halaman Log aktivitas. Tanpa perubahan skema.
+- Keputusan pengguna: otomatis (bukan tombol hapus manual), 6 bulan. Dampak: catatan lebih tua dari 6 bulan hilang pada penjalanan pertama setelah rilis; unduh CSV lebih dulu bila perlu arsip.
+- Dokumen diubah: api.md, data-model.md, security.md, frontend.md, dev-workflow.md, deployment.md, roadmap.md, README.md; `docker-compose.prod.yml` dan `.env.example` memuat `ACTIVITY_RETENTION_DAYS`.
+- Diuji: `go vet`, `go test -p 1 ./...` (tes baru: pemangkasan bertahap melewati satu batch 5.000 baris dan menyisakan baris yang belum kedaluwarsa, konfigurasi, CSV termasuk BOM/filter/awalan rumus/akses owner saja/isolasi tenant/batas 20.000, `retention_days`), `tsc`, 82 tes frontend, build, dan uji nyata: server start menghapus 3 baris berumur 200 hari dan mempertahankan baris 100 hari (tercatat di log server), unduhan CSV lewat Chrome menghasilkan berkas benar dan tercatat sebagai `activity.export`. Catatan: pemangkasan juga berjalan saat server start; **rilis pertama langsung menghapus catatan lebih tua dari 183 hari** bila ada.
+
+### 2026-12-12 — Tahap 17: Log cetak ulang struk dan login (Selesai)
+- Server mencatat `auth.login` (dengan IP) dan `auth.login_locked` (sekali saat kegagalan ke-5; kegagalan biasa tidak dicatat). Cetak ulang struk di perangkat masuk antrean Dexie baru `activityQueue` (**Dexie v2**) dan dikirim lewat endpoint baru `POST /api/sync/activity` (idempoten, kolom baru `activity_logs.client_id`), sebagai langkah terakhir `syncNow()`. Tindakan baru di halaman Log aktivitas: Masuk, Akun terkunci, Cetak ulang struk.
+- Dampak: tabel `activity_logs` bertambah satu baris per login. AutoMigrate menambah kolom `client_id`; perangkat memutakhirkan Dexie otomatis.
+- Dokumen diubah: api.md, data-model.md, security.md, offline-sync.md, frontend.md, roadmap.md, README.md.
+- Diuji: `go vet`, `go test -p 1 ./...` (tes baru: login dan kunci sekali, sync/activity idempoten dan validasi, isolasi tenant; dua tes log lama disesuaikan karena login kini tercatat), `tsc`, 80 tes frontend (3 baru), build, dan Chrome dengan backend nyata (cetak ulang saat offline masuk antrean, terkirim setelah online, log memuat toko dan pelaku benar). Alamat IP lewat proxy dev Vite tampak sebagai `[::1]`/`127.0.0.1`; di produksi mengikuti `TRUSTED_PROXY`. Belum diuji: perangkat yang sudah punya database Dexie v1 dari rilis lama (migrasi v1 ke v2 hanya menambah tabel).
+
+### 2026-12-12 — Tahap 16: Pencabutan sesi (Selesai)
+- Kolom baru `users.token_version`; token memuat `tv`; token dengan versi berbeda atau milik pengguna nonaktif ditolak `401`. Versi naik saat ganti sandi sendiri, `POST /api/auth/logout-all` (baru), dan perubahan sandi/peran/status/akses oleh owner. **Perubahan kontrak:** `POST /api/auth/change-password` kini menjawab `200 {token}` (bukan `204`); klien wajib menyimpan token baru.
+- Dampak: pengguna nonaktif kini langsung kehilangan akses (sebelumnya sampai token kedaluwarsa). Token lama tanpa `tv` tetap berlaku sampai versi pengguna naik. Log aktivitas menambah tindakan `auth.logout_all`.
+- Dokumen diubah: api.md, data-model.md, security.md, offline-sync.md, frontend.md, roadmap.md, README.md.
+- Diuji: `go vet`, `go test -p 1 ./...` (tes baru: sesi, `TenantGuard` per pengguna, cache dikosongkan saat dicabut; tes lama disesuaikan ke respons `200` dan guard memakai pengguna nyata), `tsc`, 77 tes frontend, build, dan Chrome dengan dua perangkat terpisah (ganti sandi di A mengeluarkan B, A tetap masuk termasuk setelah muat ulang, B masuk dengan sandi baru, `logout-all` dengan dialog konfirmasi). Catatan: guard kini menolak subjek token yang bukan UUID pengguna nyata.
+
 ### 2026-12-12 — Tahap 15: Log aktivitas (Selesai)
 - Tabel baru `activity_logs`; server mencatat tindakan sensitif (produk termasuk perubahan harga/stok, impor, barang masuk, PO, opname, retur, pengguna, toko, ganti sandi) dengan pelaku dari token. Endpoint baru `GET /api/activity-logs` (owner). Halaman `/aktivitas` untuk owner. Pencatatan best-effort.
 - Keputusan: cetak ulang struk, login, dan pencabutan token tidak termasuk (ditunda). Fitur inti, bukan modul. Tenant lama tidak perlu mengaktifkan apa pun.

@@ -26,13 +26,15 @@ type Store struct {
 }
 
 type User struct {
-	ID           string    `gorm:"primaryKey;type:uuid" json:"id"`
-	TenantID     uint      `gorm:"not null;default:0;index;uniqueIndex:idx_user_tenant_username" json:"tenant_id"`
-	Username     string    `gorm:"not null;uniqueIndex:idx_user_tenant_username" json:"username"`
-	Name         string    `gorm:"not null" json:"name"`
-	Role         string    `gorm:"not null" json:"role"`
-	PasswordHash string    `gorm:"not null" json:"-"`
-	Active       bool      `gorm:"not null;default:true" json:"active"`
+	ID           string `gorm:"primaryKey;type:uuid" json:"id"`
+	TenantID     uint   `gorm:"not null;default:0;index;uniqueIndex:idx_user_tenant_username" json:"tenant_id"`
+	Username     string `gorm:"not null;uniqueIndex:idx_user_tenant_username" json:"username"`
+	Name         string `gorm:"not null" json:"name"`
+	Role         string `gorm:"not null" json:"role"`
+	PasswordHash string `gorm:"not null" json:"-"`
+	Active       bool   `gorm:"not null;default:true" json:"active"`
+	// TokenVersion naik untuk mencabut semua token pengguna ini (tahap 16); token memuatnya sebagai `tv`.
+	TokenVersion int       `gorm:"not null;default:0" json:"-"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 }

@@ -59,6 +59,8 @@ func newTenantEnv(t *testing.T) *tenantEnv {
 	auth := NewAuth(db, secret)
 	products, users, store, reports := &Product{DB: db}, &User{DB: db}, &Store{DB: db}, &Report{DB: db}
 	e.guard = middleware.NewTenantGuard(db, 0)
+	auth.OnRevoke = e.guard.Invalidate
+	users.OnRevoke = e.guard.Invalidate
 	authed, tenant := middleware.Auth(secret), e.guard.Middleware
 	owner := middleware.RequireRole(models.RoleOwner)
 	admin := middleware.RequireRole(models.RoleOwner, models.RoleAdmin)
@@ -70,8 +72,12 @@ func newTenantEnv(t *testing.T) *tenantEnv {
 	}
 	h("POST /api/auth/login", auth.Login)
 	h("POST /api/auth/switch-store", auth.SwitchStore, authed)
-	h("GET /api/activity-logs", (&Activity{DB: db}).List, authed, tenant, owner)
+	act := &Activity{DB: db, RetentionDays: 183}
+	h("GET /api/activity-logs", act.List, authed, tenant, owner)
+	h("GET /api/activity-logs/export", act.Export, authed, tenant, owner)
 	h("POST /api/auth/change-password", auth.ChangePassword, authed, tenant)
+	h("POST /api/auth/logout-all", auth.LogoutAll, authed, tenant)
+	h("POST /api/sync/activity", (&Sync{DB: db}).Activity, authed, tenant, staff)
 	h("GET /api/me", auth.Me, authed, tenant)
 	h("GET /api/store", store.Get, authed, tenant, staff)
 	h("GET /api/products", products.List, authed, tenant, staff)

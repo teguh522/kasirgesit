@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/auth"
 import { useOnline } from "@/hooks/useOnline"
 import { db } from "@/db/db"
 import { pullProducts } from "@/sync/products"
+import { pushActivity } from "@/sync/activity"
 import { pushSales } from "@/sync/sales"
 import { pushShifts } from "@/sync/shifts"
 
@@ -47,6 +48,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       const store = await api<StoreProfile>("/store")
       await db.meta.put({ key: STORE_KEY, value: JSON.stringify(store) })
       await pullProducts()
+      // Log aktivitas paling akhir: kegagalannya tidak boleh menggagalkan sinkron transaksi di atas.
+      await pushActivity().catch(() => {})
       setLastError(null)
     } catch (e) {
       setLastError(e instanceof Error ? e.message : "Sinkronisasi gagal.")

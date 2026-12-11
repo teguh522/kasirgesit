@@ -46,16 +46,18 @@ func TestActivity_RecordsAndReads(t *testing.T) {
 	if s, b := e.do("POST", "/api/users", tok, map[string]any{"username": "sari", "name": "Sari", "role": "admin", "password": "rahasia-sari-1", "store_ids": []uint{e.storeA.ID}}); s != 201 {
 		t.Fatalf("buat admin: %d %s", s, b)
 	}
-	if s, _ := e.changePw(tok, "rahasia123", "sandi-baru-rahasia"); s != 204 {
-		t.Fatalf("ganti sandi: %d", s)
+	s0, b0 := e.changePw(tok, "rahasia123", "sandi-baru-rahasia")
+	if s0 != 200 {
+		t.Fatalf("ganti sandi: %d", s0)
 	}
+	tok = tokenIn(b0) // token lama dicabut oleh ganti sandi (tahap 16)
 	if s, b := e.do("POST", "/api/stores", tok, map[string]any{"name": "Cabang Dua"}); s != 201 {
 		t.Fatalf("buat toko: %d %s", s, b)
 	}
 
 	s, p := e.activity(tok, "")
-	if s != 200 || p.Total != 4 {
-		t.Fatalf("status %d total %d (harus 4: ubah produk sekali saja)", s, p.Total)
+	if s != 200 || p.Total != 5 {
+		t.Fatalf("status %d total %d (harus 5: login, ubah produk sekali, pengguna, sandi, toko)", s, p.Total)
 	}
 	got := map[string]string{}
 	for _, it := range p.Items {
@@ -93,7 +95,7 @@ func TestActivity_RecordsAndReads(t *testing.T) {
 	if _, f := e.activity(tok, "?action=user.create"); f.Total != 1 || f.Items[0].Action != audit.UserCreate {
 		t.Errorf("filter action: %+v", f)
 	}
-	if _, f := e.activity(tok, "?per_page=2&page=2"); len(f.Items) != 2 || f.Total != 4 {
+	if _, f := e.activity(tok, "?per_page=2&page=2"); len(f.Items) != 2 || f.Total != 5 {
 		t.Errorf("paging: %+v", f)
 	}
 	if _, f := e.activity(tok, "?from=2000-01-01&to=2000-01-02"); f.Total != 0 {
@@ -120,7 +122,7 @@ func TestActivity_AccessAndIsolation(t *testing.T) {
 	}
 	// owner tenant lain tidak melihat catatan tenant A
 	tokB := e.tokenFor("usaha-b")
-	if s, p := e.activity(tokB, ""); s != 200 || p.Total != 0 {
+	if s, p := e.activity(tokB, "?action=user.create"); s != 200 || p.Total != 0 {
 		t.Fatalf("isolasi tenant: %d %+v", s, p)
 	}
 	// admin mengubah produk: tercatat dengan peran admin, terlihat oleh owner

@@ -123,7 +123,28 @@ Server mencatat tindakan sensitif dan owner membacanya. Rancangan: [api.md](api.
 
 - **15a Backend** (Selesai, 2026-12-12): tabel `activity_logs`, paket `audit`, pemanggilan di handler, `GET /api/activity-logs`, tes.
 - **15b Frontend** (Selesai, 2026-12-12): halaman `/aktivitas` (owner), tautan di Pengaturan.
-- Di luar tahap 15 (ditunda): log cetak ulang struk (perangkat), log login, pencabutan token/sesi, pemangkasan log lama, ekspor log.
+- Di luar tahap 15 (ditunda; pemangkasan dan ekspor log dikerjakan di Tahap 18): (Log cetak ulang struk dan login dikerjakan di Tahap 17, pencabutan sesi di Tahap 16.)
+
+## Tahap 16 — Pencabutan sesi (Selesai)
+Server bisa mencabut token: ganti sandi, "keluar dari semua perangkat", dan perubahan sandi/peran/status/akses oleh owner. Rancangan: [api.md](api.md#pencabutan-sesi-tahap-16), [security.md](security.md#pencabutan-sesi-tahap-16), [data-model.md](data-model.md), [offline-sync.md](offline-sync.md#sesi-dicabut-tahap-16).
+
+- **16a Backend** (Selesai, 2026-12-12): `users.token_version`, klaim `tv`, pemeriksaan di `TenantGuard` dan `switch-store`, `logout-all`, respons token baru pada ganti sandi, tes.
+- **16b Frontend** (Selesai, 2026-12-12): simpan token baru setelah ganti sandi, tombol "Keluar dari semua perangkat lain", label log.
+- Di luar tahap 16 (ditunda): mencabut sesi pengguna lain tanpa mengubahnya, pencabutan sesi offline, versi untuk token platform.
+
+## Tahap 17 — Log cetak ulang struk dan login (Selesai)
+Melengkapi Tahap 15. Rancangan: [api.md](api.md#post-apisyncactivity-tahap-17), [offline-sync.md](offline-sync.md#antrean-aktivitas-tahap-17), [security.md](security.md#log-aktivitas-tahap-15), [data-model.md](data-model.md#log-aktivitas-tahap-15).
+
+- **17a Backend** (Selesai, 2026-12-12): `auth.login` dan `auth.login_locked` di server, kolom `activity_logs.client_id`, `POST /api/sync/activity`, tes.
+- **17b Frontend** (Selesai, 2026-12-12): antrean `activityQueue` (Dexie v2), catat saat cetak ulang, kirim di `syncNow()`, label di halaman log.
+- Di luar tahap 17 (ditunda): mencatat tiap kegagalan login, laporan "cetak ulang terbanyak".
+
+## Tahap 18 — Pemangkasan dan ekspor log aktivitas (Selesai)
+Keputusan pengguna: pemangkasan **otomatis**, masa simpan **6 bulan** (183 hari). Rancangan: [api.md](api.md#get-apiactivity-logsexport-tahap-18), [security.md](security.md#log-aktivitas-tahap-15), [data-model.md](data-model.md#log-aktivitas-tahap-15), [frontend.md](frontend.md#log-aktivitas-tahap-15).
+
+- **18a Backend** (Selesai, 2026-12-12): `ACTIVITY_RETENTION_DAYS`, tugas harian `audit.Prune`, `GET /api/activity-logs/export` (CSV), `retention_days` pada daftar, tindakan `activity.export`, tes.
+- **18b Frontend** (Selesai, 2026-12-12): keterangan masa simpan dan tombol "Unduh CSV" di halaman Log aktivitas.
+- Di luar tahap 18 (ditunda): masa simpan berbeda per usaha, ekspor terjadwal otomatis, tombol hapus manual (sengaja tidak ada).
 
 ## Sebelum dipakai di toko (belum terverifikasi)
 Bukan fitur baru; semuanya belum pernah dicoba di lingkungan nyata. Centang di sini setelah dicoba dan catat hasilnya.
@@ -150,4 +171,4 @@ Urutan menurut manfaat untuk toko dan seberapa mungkin dibutuhkan; belum dijadwa
 | Rendah | **Printer ESC/POS langsung** | `window.print()` cukup untuk MVP. |
 | (masuk Tahap 7) | **Multi-cabang** | Dikerjakan sebagai bagian multi-tenant tahap 7. Laporan gabungan lintas cabang dan katalog bersama tetap ditunda. |
 
-Catatan: pencabutan token/sesi dari server juga belum ada (security.md); dipertimbangkan bersama log aktivitas dan ganti sandi.
+Catatan: pencabutan token/sesi dikerjakan di Tahap 16.

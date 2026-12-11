@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"kasirgesit/internal/middleware"
 	"kasirgesit/internal/models"
@@ -18,6 +19,11 @@ import (
 // Kunci tindakan (lihat tabel di doc/api.md).
 const (
 	PasswordChange = "auth.password_change"
+	LogoutAll      = "auth.logout_all"
+	Login          = "auth.login"
+	LoginLocked    = "auth.login_locked"
+	ReceiptReprint = "receipt.reprint"
+	ActivityExport = "activity.export"
 	UserCreate     = "user.create"
 	UserUpdate     = "user.update"
 	StoreUpdate    = "store.update"
@@ -39,7 +45,7 @@ const (
 
 // Labels dipakai klien dan tes; urutan tidak penting.
 var Actions = []string{
-	PasswordChange, UserCreate, UserUpdate, StoreUpdate, BranchCreate, BranchUpdate,
+	PasswordChange, LogoutAll, Login, LoginLocked, ReceiptReprint, ActivityExport, UserCreate, UserUpdate, StoreUpdate, BranchCreate, BranchUpdate,
 	ProductCreate, ProductUpdate, ProductDelete, ProductImport, ProductRestock,
 	POOrder, POReceive, POClose, POCancel, OpnameComplete, OpnameCancel, ReturnCreate,
 }
@@ -70,9 +76,35 @@ func Record(db *gorm.DB, r *http.Request, e Entry) {
 	}
 }
 
+// Actor adalah pelaku eksplisit untuk peristiwa tanpa token di konteks (login) atau yang dilaporkan perangkat.
+type Actor struct {
+	TenantID uint
+	StoreID  uint
+	UserID   string
+	Role     string
+}
+
+// RecordAs seperti Record tetapi dengan pelaku eksplisit. clientID (boleh nil) membuat pencatatan idempoten:
+// mengembalikan false bila id itu sudah pernah dicatat.
+func RecordAs(db *gorm.DB, a Actor, e Entry, clientID *string) (bool, error) {
+	if tenantLevel(e.Action) {
+		a.StoreID = 0
+	}
+	row := models.ActivityLog{
+		TenantID: a.TenantID, StoreID: a.StoreID, UserID: a.UserID, Role: a.Role,
+		Action: e.Action, EntityType: e.EntityType, EntityID: e.EntityID, Summary: e.Summary, ClientID: clientID,
+	}
+	res := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
+	if res.Error != nil {
+		log.Printf("log aktivitas gagal ditulis (%s): %v", e.Action, res.Error)
+		return false, res.Error
+	}
+	return res.RowsAffected > 0, nil
+}
+
 // tenantLevel: pengguna, toko (cabang), dan sandi berlaku untuk seluruh usaha, bukan toko aktif di token.
 func tenantLevel(action string) bool {
-	return strings.HasPrefix(action, "user.") || strings.HasPrefix(action, "branch.") || strings.HasPrefix(action, "auth.")
+	return strings.HasPrefix(action, "user.") || strings.HasPrefix(action, "branch.") || strings.HasPrefix(action, "auth.") || strings.HasPrefix(action, "activity.")
 }
 
 // Rp memformat rupiah bulat seperti di antarmuka: "Rp 18.000" (minus: "-Rp 500").

@@ -29,6 +29,24 @@ type Auth struct {
 	limiter *loginLimiter
 	// TrustProxy: ambil alamat klien dari X-Forwarded-For (hanya di belakang proxy tepercaya).
 	TrustProxy bool
+	// OnRevoke dipanggil setelah versi sesi pengguna naik (mengosongkan cache TenantGuard).
+	OnRevoke func()
+}
+
+// revokeSessions menaikkan versi sesi pengguna (semua token lamanya ditolak) dan mengembalikan nilai terbaru.
+func revokeSessions(db *gorm.DB, userID string, onRevoke func()) (int, error) {
+	if err := db.Model(&models.User{}).Where("id = ?", userID).
+		UpdateColumn("token_version", gorm.Expr("token_version + 1")).Error; err != nil {
+		return 0, err
+	}
+	var u models.User
+	if err := db.Select("id", "token_version").Where("id = ?", userID).First(&u).Error; err != nil {
+		return 0, err
+	}
+	if onRevoke != nil {
+		onRevoke()
+	}
+	return u.TokenVersion, nil
 }
 
 func NewAuth(db *gorm.DB, secret []byte) *Auth {
@@ -124,6 +142,13 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	if bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) != nil || uerr != nil {
 		a.limiter.fail(key)
+		// Hanya kegagalan yang mengunci akun (ke-5) dicatat, dan hanya bila pengguna dikenal.
+		if uerr == nil && !a.limiter.allow(key) {
+			audit.RecordAs(a.DB, audit.Actor{TenantID: u.TenantID, UserID: u.ID, Role: u.Role}, audit.Entry{
+				Action: audit.LoginLocked, EntityType: "user", EntityID: u.ID,
+				Summary: "Akun terkunci 1 menit setelah 5 kali salah sandi dari " + clientIP(r, a.TrustProxy) + ".",
+			}, nil)
+		}
 		httpx.Error(w, http.StatusUnauthorized, "Kode usaha, nama pengguna, atau kata sandi salah. Periksa lalu coba masuk lagi.")
 		return
 	}
@@ -148,14 +173,19 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess.Token = token
+	audit.RecordAs(a.DB, audit.Actor{TenantID: u.TenantID, StoreID: sess.ActiveStoreID, UserID: u.ID, Role: u.Role}, audit.Entry{
+		Action: audit.Login, EntityType: "user", EntityID: u.ID,
+		Summary: "Masuk dari " + clientIP(r, a.TrustProxy) + ".",
+	}, nil)
 	httpx.JSON(w, http.StatusOK, sess)
 }
 
 func (a *Auth) issueToken(u *models.User, storeID uint) (string, error) {
 	claims := middleware.Claims{
-		TenantID: u.TenantID,
-		StoreID:  storeID,
-		Role:     u.Role,
+		TenantID:     u.TenantID,
+		StoreID:      storeID,
+		Role:         u.Role,
+		TokenVersion: u.TokenVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   u.ID,
 			Audience:  jwt.ClaimStrings{middleware.AudTenant},
@@ -181,6 +211,10 @@ func (a *Auth) SwitchStore(w http.ResponseWriter, r *http.Request) {
 	var u models.User
 	var t models.Tenant
 	if err := a.DB.Where("id = ? AND tenant_id = ? AND active = ?", c.Subject, c.TenantID, true).First(&u).Error; err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
+		return
+	}
+	if u.TokenVersion != c.TokenVersion { // sesi dicabut (tahap 16); route ini tanpa TenantGuard
 		httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
 		return
 	}
@@ -273,8 +307,37 @@ func (a *Auth) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit.Record(a.DB, r, audit.Entry{Action: audit.PasswordChange, EntityType: "user", EntityID: u.ID,
-		Summary: "Mengganti sandi sendiri."})
-	w.WriteHeader(http.StatusNoContent)
+		Summary: "Mengganti sandi sendiri; sesi di perangkat lain dicabut."})
+	a.replyFreshToken(w, &u, c.StoreID)
+}
+
+// replyFreshToken mencabut semua token pengguna lalu menjawab dengan token baru untuk perangkat ini.
+func (a *Auth) replyFreshToken(w http.ResponseWriter, u *models.User, storeID uint) {
+	v, err := revokeSessions(a.DB, u.ID, a.OnRevoke)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "Sandi sudah disimpan, tetapi sesi gagal diperbarui. Masuk lagi untuk melanjutkan.")
+		return
+	}
+	u.TokenVersion = v
+	token, err := a.issueToken(u, storeID)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "Sandi sudah disimpan, tetapi sesi gagal diperbarui. Masuk lagi untuk melanjutkan.")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]string{"token": token})
+}
+
+// LogoutAll mencabut semua token pengguna ini; perangkat yang meminta menerima token baru.
+func (a *Auth) LogoutAll(w http.ResponseWriter, r *http.Request) {
+	c, _ := middleware.FromContext(r.Context())
+	var u models.User
+	if err := a.DB.Where("id = ? AND tenant_id = ? AND active = ?", c.Subject, c.TenantID, true).First(&u).Error; err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
+		return
+	}
+	audit.Record(a.DB, r, audit.Entry{Action: audit.LogoutAll, EntityType: "user", EntityID: u.ID,
+		Summary: "Keluar dari semua perangkat lain."})
+	a.replyFreshToken(w, &u, c.StoreID)
 }
 
 // Me mengembalikan sesi terkini (pengguna, tenant, toko, fitur) tanpa token baru.

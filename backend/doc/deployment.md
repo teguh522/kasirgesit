@@ -71,6 +71,7 @@ Hal penting di konfigurasi itu (jangan dihapus, dan pertahankan bila certbot men
 | `POSTGRES_PASSWORD` | ya | sandi database. **Pakai heksadesimal** (`openssl rand -hex 24`): sandi dengan spasi atau tanda kutip merusak DSN |
 | `JWT_SECRET` | ya | ≥ 32 karakter acak (`openssl rand -hex 32`). Mengganti nilainya mengeluarkan semua pengguna (token lama tidak berlaku) |
 | `PLATFORM_ADMIN_USERNAME` / `PLATFORM_ADMIN_PASSWORD` | disarankan (tahap 7) | platform admin pertama (sandi ≥ 12 karakter); dipakai sekali, saat belum ada platform admin. Bila kosong, server tetap jalan tetapi tanpa platform admin (konsol `/platform` tidak bisa dimasuki; tenant tetap bisa dibuat lewat `cmd/seed-tenant`); bila diisi kurang dari 12 karakter, server menolak start |
+| `ACTIVITY_RETENTION_DAYS` | tidak | masa simpan log aktivitas dalam hari (tahap 18); bawaan 183 (sekitar 6 bulan), `0` = tanpa batas. Catatan lebih tua dihapus otomatis tiap hari |
 | `APP_PORT` | tidak | port `app` di `127.0.0.1` host (bawaan 8080); samakan dengan `proxy_pass` nginx |
 
 `DB_DSN`, `CORS_ORIGINS`, `PORT`, dan `TRUSTED_PROXY=true` diatur oleh `docker-compose.prod.yml`; tidak perlu diisi di `.env`.

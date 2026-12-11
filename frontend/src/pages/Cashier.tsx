@@ -16,6 +16,7 @@ import { ProductCard } from "@/components/pos/ProductCard"
 import { Receipt } from "@/components/pos/Receipt"
 import { db, type HeldOrder, type PaymentMethod, type Product, type Sale } from "@/db/db"
 import { holdOrder, loadActiveCart, saveActiveCart, saveSale } from "@/db/sales"
+import { queueReprint } from "@/sync/activity"
 import { getOpenShift } from "@/db/shifts"
 import { CloseShiftDialog, OpenShiftCard, ShiftBar } from "@/components/pos/ShiftControls"
 import { useShortcuts } from "@/hooks/useShortcuts"
@@ -372,7 +373,11 @@ export function Cashier() {
       <HistorySheet
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
-        onReprint={(sale) => setPrinting({ sale, key: Date.now(), copy: true })}
+        onReprint={(sale) => {
+          // Jejak cetak ulang masuk antrean lebih dulu (offline pun bisa), lalu dialog cetak dibuka.
+          if (user) void queueReprint(sale.receipt_no, user.id).catch(() => {})
+          setPrinting({ sale, key: Date.now(), copy: true })
+        }}
       />
 
       {printing && <Receipt key={printing.key} sale={printing.sale} store={store} paper={getPaper()} copy={printing.copy} />}

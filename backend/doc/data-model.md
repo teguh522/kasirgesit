@@ -33,7 +33,8 @@ Kode: [backend/internal/models/models.go](../internal/models/models.go). Skema d
 | name | text | nama tampilan |
 | role | text | `owner` \| `admin` \| `cashier` |
 | password_hash | text | bcrypt; **tidak pernah** dikirim ke klien (`json:"-"`) |
-| active | bool, default true | nonaktif = tidak bisa login |
+| active | bool, default true | nonaktif = tidak bisa login dan token yang ada ditolak |
+| token_version | int, default 0 | tahap 16: naik untuk mencabut semua token pengguna ini; token memuat nilainya (`tv`) |
 | created_at, updated_at | timestamptz | |
 
 Aturan: harus ada minimal satu **owner** aktif per tenant.
@@ -229,9 +230,10 @@ Hanya ditambah, tidak pernah diubah atau dihapus oleh aplikasi.
 | action | text, index | kunci tindakan, lihat [api.md](api.md#log-aktivitas-tahap-15) |
 | entity_type, entity_id | text | objek yang diubah (mis. `product`, uuid) |
 | summary | text | kalimat Indonesia untuk dibaca owner |
+| client_id | uuid, unique, boleh kosong | tahap 17: id peristiwa dari perangkat (`receipt.reprint`) agar kirim ulang tidak dicatat dua kali |
 | created_at | timestamptz, index | |
 
-Belum ada pembersihan otomatis (tabel terus bertambah; pemangkasan data lama ditunda).
+**Pemangkasan otomatis (tahap 18):** server menghapus catatan yang lebih tua dari `ACTIVITY_RETENTION_DAYS` (bawaan 183 hari, sekitar 6 bulan; `0` = tidak pernah dihapus) satu kali sehari, bertahap 5.000 baris per putaran. Arsip lebih lama: owner mengunduh CSV sebelum catatan terhapus.
 
 ## Retur penjualan (tahap 11: Ada)
 

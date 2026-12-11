@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"kasirgesit/internal/audit"
 	"kasirgesit/internal/config"
 	"kasirgesit/internal/database"
 	"kasirgesit/internal/features"
@@ -52,6 +53,8 @@ func main() {
 	// Tenant guard di-cache 30 detik: penangguhan tenant dan perubahan fitur berlaku paling lambat selama itu.
 	guard := middleware.NewTenantGuard(db, 30*time.Second)
 	platform.OnChange = guard.Invalidate
+	auth.OnRevoke = guard.Invalidate
+	users.OnRevoke = guard.Invalidate
 	platformAuth := middleware.PlatformAuth([]byte(cfg.JWTSecret), db)
 	authed := middleware.Auth([]byte(cfg.JWTSecret))
 	tenant := guard.Middleware
@@ -76,8 +79,11 @@ func main() {
 	})
 	handle("POST /api/auth/login", auth.Login)
 	handle("POST /api/auth/switch-store", auth.SwitchStore, authed)
-	handle("GET /api/activity-logs", (&handlers.Activity{DB: db}).List, authed, tenant, middleware.RequireRole(models.RoleOwner))
+	activityH := &handlers.Activity{DB: db, RetentionDays: cfg.ActivityRetentionDays}
+	handle("GET /api/activity-logs", activityH.List, authed, tenant, middleware.RequireRole(models.RoleOwner))
+	handle("GET /api/activity-logs/export", activityH.Export, authed, tenant, middleware.RequireRole(models.RoleOwner))
 	handle("POST /api/auth/change-password", auth.ChangePassword, authed, tenant)
+	handle("POST /api/auth/logout-all", auth.LogoutAll, authed, tenant)
 	handle("GET /api/me", auth.Me, authed, tenant)
 
 	handle("GET /api/store", store.Get, authed, tenant, staff)
@@ -93,6 +99,7 @@ func main() {
 
 	handle("POST /api/sync/transactions", syncH.Transactions, authed, tenant, staff)
 	handle("POST /api/sync/shifts", syncH.Shifts, authed, tenant, staff)
+	handle("POST /api/sync/activity", syncH.Activity, authed, tenant, staff)
 	suppliers, pos := &handlers.Suppliers{DB: db}, &handlers.PurchaseOrders{DB: db}
 	purchasing := feature(features.Purchasing)
 	handle("GET /api/suppliers", suppliers.List, authed, tenant, admin, purchasing)
@@ -164,6 +171,10 @@ func main() {
 			log.Fatal(err)
 		}
 	}()
+
+	pruneCtx, stopPruner := context.WithCancel(context.Background())
+	defer stopPruner()
+	audit.StartPruner(pruneCtx, db, cfg.ActivityRetentionDays)
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)

@@ -17,9 +17,15 @@ import (
 
 var secret = []byte("0123456789abcdef0123456789abcdef0123")
 
+// owners: id owner tiap tenant uji, agar token memakai pengguna nyata (TenantGuard memeriksa pengguna).
+var owners = map[uint]string{}
+
 func token(t *testing.T, c middleware.Claims) string {
 	t.Helper()
-	c.Subject = "u1"
+	c.Subject = owners[c.TenantID]
+	if c.Subject == "" {
+		c.Subject = "bukan-pengguna"
+	}
 	c.ExpiresAt = jwt.NewNumericDate(time.Now().Add(time.Hour))
 	s, err := jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString(secret)
 	if err != nil {
@@ -67,13 +73,14 @@ func TestAuth_RejectsTokensWithoutTenantAudience(t *testing.T) {
 func setup(t *testing.T) (*middleware.TenantGuard, uint, uint, uint, uint) {
 	db := testutil.Open(t, true)
 	mk := func(code string) (*models.Tenant, *models.Store) {
-		tn, st, _, err := tenancy.CreateTenant(db, tenancy.NewTenant{
+		tn, st, ow, err := tenancy.CreateTenant(db, tenancy.NewTenant{
 			Code: code, Name: code, BusinessType: features.BusinessRetail,
 			OwnerUsername: "o", OwnerName: "O", OwnerPassword: "rahasia123", MaxStores: 3, MaxUsers: 5,
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
+		owners[tn.ID] = ow.ID
 		return tn, st
 	}
 	ta, sa := mk("usaha-a")
@@ -164,5 +171,28 @@ func TestRequireFeature(t *testing.T) {
 	bare := middleware.Chain(ok, middleware.Auth(secret), middleware.RequireFeature(features.ReportsStock))
 	if code, _ := call(bare, token(t, tenantClaims(ta, sa))); code != 403 {
 		t.Fatalf("tanpa guard harus 403: %d", code)
+	}
+}
+
+func TestTenantGuard_UserRevocation(t *testing.T) {
+	g, ta, sa, _, _ := setup(t)
+	h := middleware.Chain(ok, middleware.Auth(secret), g.Middleware)
+	c := tenantClaims(ta, sa)
+	if code, _ := call(h, token(t, c)); code != 200 {
+		t.Fatal("awal harus 200")
+	}
+	// versi di token berbeda dari database: ditolak
+	c.TokenVersion = 3
+	if code, _ := call(h, token(t, c)); code != 401 {
+		t.Fatalf("versi beda: %d, want 401", code)
+	}
+	g.DB.Model(&models.User{}).Where("id = ?", owners[ta]).Update("token_version", 3)
+	if code, _ := call(h, token(t, c)); code != 200 {
+		t.Fatalf("versi sama: %d, want 200", code)
+	}
+	// pengguna nonaktif ditolak walau versi cocok
+	g.DB.Model(&models.User{}).Where("id = ?", owners[ta]).Update("active", false)
+	if code, _ := call(h, token(t, c)); code != 401 {
+		t.Fatalf("nonaktif: %d, want 401", code)
 	}
 }

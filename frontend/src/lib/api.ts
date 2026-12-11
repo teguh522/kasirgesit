@@ -55,3 +55,23 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   }
   return data as T
 }
+
+/** Unduh berkas (mis. CSV) dengan token. Nama berkas diambil dari Content-Disposition. */
+export async function apiDownload(path: string): Promise<{ blob: Blob; filename: string }> {
+  const headers = new Headers()
+  const token = tokenStore.get()
+  if (token) headers.set("Authorization", `Bearer ${token}`)
+  let res: Response
+  try {
+    res = await fetch(`/api${path}`, { headers })
+  } catch {
+    throw new OfflineError()
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => null)
+    if (res.status === 401 && token) onUnauthorized?.()
+    throw new ApiError(res.status, data?.error ?? "Terjadi gangguan. Coba lagi sebentar.")
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1]
+  return { blob: await res.blob(), filename: name ?? "unduhan.csv" }
+}

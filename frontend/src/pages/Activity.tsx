@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react"
-import { ChevronLeft, ChevronRight, CircleAlert, CloudOff } from "lucide-react"
+import { ChevronLeft, ChevronRight, CircleAlert, CloudOff, Download } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { api } from "@/lib/api"
-import { ACTION_LABEL, actionLabel, activityQuery, EMPTY_FILTER, pageCount, type ActivityFilter, type ActivityPage } from "@/lib/activity"
+import { api, apiDownload } from "@/lib/api"
+import { ACTION_LABEL, actionLabel, activityQuery, EMPTY_FILTER, exportQuery, pageCount, retentionNote, type ActivityFilter, type ActivityPage } from "@/lib/activity"
 import { useAuth } from "@/lib/auth"
 import { useSync } from "@/sync/SyncProvider"
 
@@ -27,6 +27,7 @@ export function Activity() {
   const [data, setData] = useState<ActivityPage | null>(null)
   const [users, setUsers] = useState<UserBrief[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [downloading, setDownloading] = useState(false)
   const isOwner = me?.role === "owner"
 
   useEffect(() => {
@@ -58,6 +59,24 @@ export function Activity() {
     )
   }
 
+  async function download() {
+    setDownloading(true)
+    try {
+      const { blob, filename } = await apiDownload(`/activity-logs/export?${exportQuery(filter)}`)
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = filename
+      a.click()
+      URL.revokeObjectURL(url)
+      setError(null)
+      await load() // unduhan tercatat di log; segarkan daftar
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal mengunduh log. Coba lagi.")
+    }
+    setDownloading(false)
+  }
+
   const set = (patch: Partial<ActivityFilter>) => setFilter({ ...filter, ...patch, page: 1 })
   const storeName = (id: number) => (id === 0 ? "Seluruh usaha" : (session?.stores.find((s) => s.id === id)?.name ?? `Toko ${id}`))
   const pages = data ? pageCount(data) : 1
@@ -65,7 +84,16 @@ export function Activity() {
 
   return (
     <div className="mx-auto grid max-w-5xl gap-5">
-      <h2 className="text-xl font-bold">Log aktivitas</h2>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold">Log aktivitas</h2>
+          {data && <p className="mt-1 max-w-xl text-sm text-muted-foreground">{retentionNote(data.retention_days)}</p>}
+        </div>
+        <Button variant="secondary" disabled={downloading} onClick={() => void download()}>
+          <Download aria-hidden />
+          {downloading ? "Menyiapkan..." : "Unduh CSV"}
+        </Button>
+      </div>
       <Card className="shadow-card">
         <CardContent className="grid gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="grid gap-1.5">

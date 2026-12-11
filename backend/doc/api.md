@@ -49,6 +49,7 @@ Semua data dibatasi ke `store_id` (toko aktif) dari token; klien tidak pernah me
 | PUT | `/api/users/{id}` | admin (tahap 7: owner) | Ada |
 | POST | `/api/sync/transactions` | admin, cashier | Ada (tahap 4) |
 | POST | `/api/sync/shifts` | admin, cashier | Ada (tahap 5) |
+| POST | `/api/sync/activity` | admin, cashier | Ada (tahap 17) |
 | GET | `/api/reports/daily` | admin; fitur `reports.sales` | Ada (tahap 5; rentang tanggal: tahap 5d); fitur: Ada (7a) |
 | GET | `/api/reports/stock` | admin; fitur `reports.stock` | Ada (tahap 5e); fitur: Ada (7a) |
 | POST | `/api/products/{id}/restock` | admin; fitur `inventory.restock` | Ada (tahap 5b); fitur: Ada (7a) |
@@ -114,7 +115,7 @@ Body: `{"store_id": 2}`. Memeriksa bahwa toko aktif dan boleh diakses pengguna, 
 ### POST /api/auth/change-password (tahap 12)
 Pengguna mengganti sandi/PIN **miliknya sendiri**. Semua peran (owner, admin, kasir); tanpa pemeriksaan fitur modul; tenant harus aktif (`TenantGuard`).
 
-Body: `{"current_password": "...", "new_password": "..."}`. Response `204` tanpa isi.
+Body: `{"current_password": "...", "new_password": "..."}`. Response `200 {"token": "<jwt>"}` (tahap 16; sebelumnya `204`): token **baru** untuk perangkat yang mengganti, karena semua token lama pengguna ini dicabut. Klien wajib menyimpan token baru.
 - Sandi lama diperiksa dengan bcrypt. Salah: `401` "Sandi saat ini salah. Periksa lalu coba lagi." Percobaan salah dihitung pada pembatas login yang sama (kunci terpisah `ganti|tenant|username|IP`, 5 per menit) dan memberi `429` "Terlalu banyak percobaan. Tunggu 1 menit lalu coba lagi."; berhasil mereset hitungan.
 - Aturan sandi baru sama dengan halaman Pengguna: owner/admin minimal 8 karakter ("Kata sandi baru minimal 8 karakter."), kasir (PIN) minimal 4 ("PIN baru minimal 4 karakter."), maksimal 72 byte (batas bcrypt, `422`). Sandi baru sama dengan yang lama ditolak `422` ("Sandi baru harus berbeda dari sandi saat ini.").
 - Token yang sedang dipakai tetap berlaku (tidak ada pencabutan token dari server; lihat [security.md](security.md)). `updated_at` pengguna ikut berubah.
@@ -519,14 +520,19 @@ Response `200`:
 {"items": [{"id": 12, "created_at": "...", "user_id": "uuid", "user_name": "Sari", "role": "admin", "store_id": 1,
   "action": "product.update", "entity_type": "product", "entity_id": "uuid",
   "summary": "Mengubah produk Kopi Susu: harga jual Rp 18.000 menjadi Rp 20.000."}],
- "total": 134, "page": 1, "per_page": 50}
+ "total": 134, "page": 1, "per_page": 50, "retention_days": 183}
 ```
 `store_id` bernilai `0` untuk tindakan tingkat usaha (pengguna, sandi). `user_name` diambil dari tabel pengguna saat dibaca. `403` bagi selain owner; `422` bila tanggal atau `per_page` tidak valid.
 
 ### Tindakan yang dicatat
 | `action` | Kapan | Isi ringkasan |
 | --- | --- | --- |
-| `auth.password_change` | pengguna mengganti sandi sendiri | tanpa isi sandi |
+| `auth.password_change` | pengguna mengganti sandi sendiri | tanpa isi sandi; sesi lain dicabut |
+| `auth.logout_all` | pengguna keluar dari semua perangkat lain | tanpa isi |
+| `auth.login` | login berhasil (tahap 17) | alamat IP klien |
+| `auth.login_locked` | akun terkunci pembatas login (tahap 17): dicatat **sekali**, pada kegagalan ke-5, bukan tiap kegagalan | alamat IP klien; hanya bila pengguna dikenal |
+| `activity.export` | owner mengunduh log sebagai CSV (tahap 18) | jumlah baris |
+| `receipt.reprint` | struk dicetak ulang di perangkat (tahap 17) | nomor struk dan waktu cetak menurut perangkat; masuk lewat `POST /api/sync/activity` |
 | `user.create`, `user.update` | owner menambah/mengubah pengguna | peran, status aktif, toko, dan "sandi direset" bila sandi diganti |
 | `store.update` | admin mengubah profil toko | nama, alamat, catatan kaki |
 | `branch.create`, `branch.update` | owner menambah/mengubah toko (cabang) | nama, status aktif |
@@ -538,3 +544,19 @@ Response `200`:
 | `return.create` | retur | nomor retur, struk asal, nilai, jumlah barang |
 
 Pencatatan **best-effort**: bila gagal menulis, tindakan utama tetap berhasil dan galat ditulis ke log server. Pesan ringkasan berbahasa Indonesia dan tidak memuat sandi, hash, atau token.
+
+### POST /api/sync/activity (tahap 17)
+Perangkat mengirim peristiwa yang terjadi **tanpa server** (saat ini hanya cetak ulang struk), dengan pola outbox seperti transaksi. Admin dan kasir; fitur inti; `store_id` dari token (perangkat memakai token toko itu).
+
+Body: `{"events": [{"id": "uuid", "type": "receipt.reprint", "at": "2026-12-12T14:03:00+07:00", "user_id": "uuid", "receipt_no": "HM01-20261212-0003"}]}`, 1 sampai 100 peristiwa (`400` bila kosong/terlalu banyak).
+
+Response `200 {"results": [{"id": "...", "status": "created|duplicate|rejected", "error": "..."}]}`, satu per peristiwa:
+- `created`: dicatat di log aktivitas (`receipt.reprint`). `duplicate`: `id` sudah pernah diterima (kirim ulang aman, tidak dicatat dua kali). `rejected` + `error`: `type` tidak dikenal, `id` bukan UUID, `at` bukan waktu RFC3339, `receipt_no` kosong atau lebih dari 64 karakter, atau `user_id` bukan pengguna aktif di usaha ini.
+- `user_id` adalah pengguna yang sedang masuk di perangkat saat mencetak; boleh berbeda dari pemilik token karena perangkat dipakai bergantian (staf dipercaya, seperti transaksi). Peran pelaku diambil dari database. `created_at` log adalah waktu **server menerima** (tidak bisa dimundurkan klien); waktu cetak menurut perangkat hanya ada di teks ringkasan.
+- Struk tidak diperiksa ada di server (bisa saja belum terkirim); log ini informasional.
+
+### GET /api/activity-logs/export (tahap 18)
+Owner saja. Filter sama dengan `GET /api/activity-logs` (`action`, `user_id`, `store_id`, `from`, `to`; tanpa `page`/`per_page`). Response `200` `text/csv; charset=utf-8` (diawali BOM agar Excel membaca UTF-8) dengan `Content-Disposition: attachment; filename="log-aktivitas-<dari>-<sampai>.csv"`. Kolom: `Waktu` (WIB, `TTTT-BB-HH JJ:MM`), `Pengguna`, `Peran`, `Toko` (nama toko; "Seluruh usaha" untuk `store_id` 0), `Tindakan` (kunci, mis. `product.update`), `Keterangan`. Urutan terlama dulu. Maksimal **20.000 baris**: bila lebih, `422` "Log terlalu banyak untuk satu unduhan (N baris). Persempit rentang tanggal." (tanpa isi CSV). Sel yang diawali `=`, `+`, `-`, `@` diberi tanda petik di depan agar tidak dibaca sebagai rumus. Setiap unduhan sukses dicatat sebagai `activity.export`.
+
+### Pemangkasan otomatis (tahap 18)
+Bukan endpoint. Server menjalankan tugas harian (saat start lalu tiap 24 jam) yang menghapus `activity_logs` dengan `created_at` lebih tua dari `ACTIVITY_RETENTION_DAYS` hari (bawaan **183**, sekitar 6 bulan; `0` menonaktifkan; nilai negatif atau bukan angka menghentikan server saat start dengan pesan jelas). Penghapusan bertahap 5.000 baris per perintah; jumlah yang dihapus ditulis ke log server, bukan ke tabel. Halaman Log aktivitas memberi tahu masa simpan lewat `GET /api/activity-logs` (field baru `retention_days`).

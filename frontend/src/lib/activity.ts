@@ -17,10 +17,17 @@ export interface ActivityPage {
   total: number
   page: number
   per_page: number
+  /** Masa simpan log dalam hari (0 = tanpa batas). */
+  retention_days: number
 }
 
 export const ACTION_LABEL: Record<string, string> = {
   "auth.password_change": "Ganti sandi",
+  "auth.logout_all": "Keluar dari semua perangkat",
+  "auth.login": "Masuk",
+  "auth.login_locked": "Akun terkunci",
+  "receipt.reprint": "Cetak ulang struk",
+  "activity.export": "Unduh log",
   "user.create": "Tambah pengguna",
   "user.update": "Ubah pengguna",
   "store.update": "Ubah profil toko",
@@ -66,3 +73,16 @@ export function activityQuery(f: ActivityFilter): string {
 }
 
 export const pageCount = (p: Pick<ActivityPage, "total" | "per_page">) => Math.max(1, Math.ceil(p.total / p.per_page))
+
+/** Kalimat masa simpan untuk halaman log (api.md, tahap 18). */
+export function retentionNote(days: number): string {
+  if (!days) return "Log disimpan tanpa batas waktu."
+  const months = Math.round(days / 30.4)
+  const span = days >= 45 ? `${days} hari, sekitar ${months} bulan` : `${days} hari`
+  return `Log disimpan ${span}; catatan yang lebih lama dihapus otomatis. Unduh CSV bila perlu arsip.`
+}
+
+/** Query unduhan: filter yang sama dengan daftar, tanpa halaman. */
+export function exportQuery(f: ActivityFilter): string {
+  return activityQuery({ ...f, page: 1 })
+}

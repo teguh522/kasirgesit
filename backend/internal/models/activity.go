@@ -13,6 +13,8 @@ type ActivityLog struct {
 	Action     string    `gorm:"not null;index" json:"action"`
 	EntityType string    `gorm:"not null;default:''" json:"entity_type"`
 	EntityID   string    `gorm:"not null;default:''" json:"entity_id"`
+	// ClientID: id peristiwa dari perangkat (tahap 17), unik agar kirim ulang tidak tercatat dua kali.
+	ClientID *string `gorm:"type:uuid;uniqueIndex" json:"-"`
 	Summary    string    `gorm:"not null" json:"summary"`
 	CreatedAt  time.Time `gorm:"index:idx_activity_tenant_time,priority:2,sort:desc" json:"created_at"`
 }

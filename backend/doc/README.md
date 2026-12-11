@@ -41,6 +41,9 @@ Folder ini adalah **sumber kebenaran** untuk seluruh tim. Aturannya: **dokumenta
 | 13 | Keranjang tahan mati lampu | Selesai |
 | 14 | Kategori rapi | Selesai |
 | 15 | Log aktivitas | Selesai |
+| 16 | Pencabutan sesi | Selesai |
+| 17 | Log cetak ulang struk dan login | Selesai |
+| 18 | Pemangkasan dan ekspor log aktivitas | Selesai |
 
 ## Istilah
 

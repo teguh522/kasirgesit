@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -16,6 +17,8 @@ type Config struct {
 	CORSOrigins           []string
 	// TrustProxy: percaya X-Forwarded-For (hanya bila server di belakang proxy tepercaya).
 	TrustProxy bool
+	// ActivityRetentionDays: masa simpan log aktivitas (tahap 18). 0 = tanpa batas.
+	ActivityRetentionDays int
 }
 
 func Load() (*Config, error) {
@@ -32,6 +35,11 @@ func Load() (*Config, error) {
 			c.CORSOrigins = append(c.CORSOrigins, o)
 		}
 	}
+	days, err := strconv.Atoi(env("ACTIVITY_RETENTION_DAYS", "183"))
+	if err != nil || days < 0 {
+		return nil, fmt.Errorf("ACTIVITY_RETENTION_DAYS harus bilangan bulat 0 atau lebih (0 = tanpa batas), bukan %q", os.Getenv("ACTIVITY_RETENTION_DAYS"))
+	}
+	c.ActivityRetentionDays = days
 	if len(c.JWTSecret) < 32 {
 		return nil, fmt.Errorf("JWT_SECRET wajib diisi minimal 32 karakter")
 	}

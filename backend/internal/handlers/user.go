@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -16,6 +17,8 @@ import (
 
 type User struct {
 	DB *gorm.DB
+	// OnRevoke dipanggil setelah versi sesi pengguna naik (mengosongkan cache TenantGuard).
+	OnRevoke func()
 }
 
 type userInput struct {
@@ -263,6 +266,13 @@ func (u *User) Update(w http.ResponseWriter, r *http.Request) {
 	reset := ""
 	if in.Password != "" {
 		reset = "sandi direset"
+	}
+	// Sandi, peran, status, atau akses toko berubah: semua token pengguna itu dicabut (tahap 16).
+	storesChanged := in.StoreIDs != nil && user.Role != models.RoleOwner
+	if in.Password != "" || before.Role != user.Role || before.Active != user.Active || storesChanged {
+		if _, err := revokeSessions(u.DB, user.ID, u.OnRevoke); err != nil {
+			log.Printf("cabut sesi %s: %v", user.ID, err)
+		}
 	}
 	storesNote := ""
 	if in.StoreIDs != nil && user.Role != models.RoleOwner {

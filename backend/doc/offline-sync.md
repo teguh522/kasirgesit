@@ -28,6 +28,8 @@ Sampai tahap 6: satu database `kasirgesit` (versi 1 sampai 3). **Tahap 7 memecah
 | `heldOrders` (v2) | `id`, index `held_at` | pesanan yang ditahan |
 | `shifts` (v3, tahap 5) | `id`, index `opened_at`, `sync_status` | shift kasir di perangkat ini |
 
+| `activityQueue` (v2, tahap 17) | `id`, index `created_at` | peristiwa yang menunggu dikirim ke log aktivitas (lihat bawah) |
+
 **Aturan mengubah skema:** jangan edit `version(1)`. Tambah `version(2).stores({...})` (+ `upgrade` bila perlu), dan catat di [changelog.md](changelog.md).
 
 Penyimpanan lain di `localStorage`: `kg.token` (JWT), `kg.user` (data user sesi), `kg.theme` (`light`|`dark`), `kg.paper` (lebar kertas struk `58`|`80`, per perangkat), `kg.autoprint` (`1` bila "Cetak struk otomatis" di dialog Bayar dicentang, per perangkat). Tahap 7 menambah `kg.session` (JSON `{tenant, stores, active_store_id, features}` dari login/`/me`, dipakai saat offline) dan `kg.tenantCode` (kode usaha terakhir, untuk mengisi form login).
@@ -174,11 +176,17 @@ Keduanya **hanya online dan khusus admin**, tidak ada antrean offline (seperti t
 
 Shift lebih dulu karena server menolak transaksi dengan `shift_id` yang belum dikenal. Pemetaan hasil sama dengan transaksi: `created`/`updated`/`duplicate` → `synced`; `rejected` → `failed` (+ `sync_error`, muncul di kartu Sinkronisasi dengan tombol "Coba kirim lagi"); `error`/jaringan → tetap `pending` dan berhenti. Bila `pushShifts` gagal karena jaringan, `pushSales` tidak dijalankan.
 
+## Antrean aktivitas (tahap 17)
+Tabel `activityQueue` (Dexie v2 di database toko): `{id uuid, type: "receipt.reprint", at (ISO, waktu perangkat), user_id, receipt_no, created_at}`. Saat struk dicetak ulang (Riwayat transaksi, tombol Cetak ulang) satu baris ditulis **sebelum** dialog cetak dibuka, offline pun bisa. `syncNow()` menambah langkah **terakhir**: kirim antrean (`POST /api/sync/activity`, ≤ 100 per permintaan, urut `created_at`); baris dengan hasil `created`, `duplicate`, atau `rejected` dihapus dari antrean (ditolak tidak diulang karena akan ditolak lagi); kegagalan jaringan atau server membiarkannya untuk dicoba lagi. Kegagalan langkah ini **tidak** menggagalkan sinkron transaksi (urutan transaksi, shift, dan tarik produk tidak berubah). Antrean dikirim memakai token pengguna yang sedang masuk; `user_id` di tiap baris tetap pelaku sebenarnya. Tidak ada batas ukuran antrean selain wajar (satu baris kecil per cetak ulang).
+
 ## Supplier dan PO (tahap 8)
 Online saja, seperti Laporan dan Barang masuk: tidak ada tabel Dexie baru dan tidak ada outbox. Halaman Pembelian meminta data langsung ke server; offline menampilkan "Pembelian butuh internet". Daftar produk untuk memilih barang di PO diambil dari tabel `products` lokal (hasil pull). Setelah barang diterima, klien memicu sinkronisasi agar stok dan harga beli terbaru ikut tertarik ke perangkat.
 
+## Sesi dicabut (tahap 16)
+Bila server menjawab `401` pada token (sandi diganti atau akun dinonaktifkan di perangkat lain), klien keluar seperti biasa (`kg.token` dan sesi dihapus). **Data lokal di Dexie, termasuk transaksi belum terkirim, tidak dihapus**; setelah masuk lagi dengan sandi yang benar, transaksi dikirim seperti biasa. Login offline tidak bisa dicabut dari server (lihat [security.md](security.md#pencabutan-sesi-tahap-16)).
+
 ## Ganti sandi (tahap 12)
-Hanya online (server dihubungi dulu). Setelah server menjawab `204`, klien menghitung ulang hash PBKDF2 dari sandi baru dan menimpa `deviceDb.credentials` untuk `kodeusaha|username` (`saveCredential`, sesi dipertahankan) sehingga login offline berikutnya di perangkat ini memakai sandi baru. Di perangkat lain, hash lokal lama tetap ada sampai login online berikutnya di sana.
+Hanya online (server dihubungi dulu). Setelah server menjawab `200` dengan token baru (tahap 16), klien menyimpan token itu dan menghitung ulang hash PBKDF2 dari sandi baru dan menimpa `deviceDb.credentials` untuk `kodeusaha|username` (`saveCredential`, sesi dipertahankan) sehingga login offline berikutnya di perangkat ini memakai sandi baru. Di perangkat lain, hash lokal lama tetap ada sampai login online berikutnya di sana.
 
 ## Stok opname (tahap 10)
 Online saja, seperti Pembelian dan Laporan: tidak ada tabel Dexie baru dan tidak ada outbox. Halaman Stok opname meminta data langsung ke server; offline menampilkan "Stok opname butuh internet". Daftar produk untuk dicari/dipindai diambil dari tabel `products` lokal (hasil pull). Setelah opname **selesai**, klien memicu sinkronisasi agar stok baru ikut tertarik ke perangkat.

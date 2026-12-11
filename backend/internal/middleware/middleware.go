@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"kasirgesit/internal/features"
@@ -28,6 +30,8 @@ type Claims struct {
 	TenantID uint   `json:"tid"`
 	StoreID  uint   `json:"sid"`
 	Role     string `json:"role"`
+	// TokenVersion (`tv`) harus sama dengan users.token_version; token lama tanpa `tv` berarti 0.
+	TokenVersion int `json:"tv"`
 	jwt.RegisteredClaims
 }
 
@@ -131,17 +135,54 @@ type TenantGuard struct {
 	TTL time.Duration
 	mu  sync.Mutex
 	c   map[[2]uint]*tenancy.Snapshot
+	u   map[string]*userState
+}
+
+// userState: status dan versi sesi pengguna (tahap 16), di-cache seperti snapshot tenant.
+type userState struct {
+	Found    bool
+	Active   bool
+	Version  int
+	LoadedAt time.Time
 }
 
 func NewTenantGuard(db *gorm.DB, ttl time.Duration) *TenantGuard {
-	return &TenantGuard{DB: db, TTL: ttl, c: map[[2]uint]*tenancy.Snapshot{}}
+	return &TenantGuard{DB: db, TTL: ttl, c: map[[2]uint]*tenancy.Snapshot{}, u: map[string]*userState{}}
 }
 
 // Invalidate membuang cache (dipakai tes dan saat data tenant diubah di proses yang sama).
 func (g *TenantGuard) Invalidate() {
 	g.mu.Lock()
 	g.c = map[[2]uint]*tenancy.Snapshot{}
+	g.u = map[string]*userState{}
 	g.mu.Unlock()
+}
+
+func (g *TenantGuard) userState(tenantID uint, id string) (*userState, error) {
+	key := fmt.Sprintf("%d|%s", tenantID, id)
+	if g.TTL > 0 {
+		g.mu.Lock()
+		s, ok := g.u[key]
+		g.mu.Unlock()
+		if ok && time.Since(s.LoadedAt) < g.TTL {
+			return s, nil
+		}
+	}
+	if _, err := uuid.Parse(id); err != nil { // subjek bukan UUID: tidak mungkin pengguna sah
+		return &userState{LoadedAt: time.Now()}, nil
+	}
+	var u models.User
+	res := g.DB.Select("id", "active", "token_version").Where("id = ? AND tenant_id = ?", id, tenantID).Limit(1).Find(&u)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	s := &userState{Found: res.RowsAffected > 0, Active: u.Active, Version: u.TokenVersion, LoadedAt: time.Now()}
+	if g.TTL > 0 {
+		g.mu.Lock()
+		g.u[key] = s
+		g.mu.Unlock()
+	}
+	return s, nil
 }
 
 func (g *TenantGuard) snapshot(tenantID, storeID uint) (*tenancy.Snapshot, error) {
@@ -170,6 +211,16 @@ func (g *TenantGuard) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, ok := FromContext(r.Context())
 		if !ok {
+			httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
+			return
+		}
+		us, err := g.userState(c.TenantID, c.Subject)
+		if err != nil {
+			log.Printf("tenant guard (pengguna): %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
+			return
+		}
+		if !us.Found || !us.Active || us.Version != c.TokenVersion {
 			httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
 			return
 		}
