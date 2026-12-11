@@ -101,8 +101,12 @@ Panel Riwayat di layar Kasir membaca `sales` lokal (semua status: `pending`, `fa
 ### Pesanan ditahan (`heldOrders`)
 `{id, held_at, items:[{product_id, barcode, name, qty, unit_price, cost_price}], discount}`. Hanya di perangkat ini, tidak disinkronkan, belum memengaruhi stok. Menahan pesanan (F4) mengosongkan keranjang; melanjutkan hanya bisa bila keranjang kosong, lalu pesanan dihapus dari `heldOrders`. Harga pada pesanan yang dilanjutkan **diperbarui ke harga produk terkini** bila produk masih ada; produk yang sudah dihapus dibuang dengan pemberitahuan.
 
-### Keranjang aktif
-Hanya di memori halaman. Muat ulang halaman = keranjang hilang; gunakan Tahan pesanan untuk menyimpan.
+### Keranjang aktif (tahap 13)
+Keranjang yang sedang berjalan disimpan otomatis ke tabel `meta` toko dengan kunci `cart.active` (JSON `{lines, discount, saved_at}`, tanpa perubahan skema Dexie), setiap kali isinya berubah, sehingga tahan mati lampu, tab tertutup, dan muat ulang.
+- **Pulih:** saat layar Kasir dibuka dengan keranjang kosong, isi tersimpan dimuat kembali setelah daftar produk siap. Seperti melanjutkan pesanan tahanan, harga mengikuti harga produk terkini dan produk yang sudah tidak dijual dibuang dengan pemberitahuan. Toast: "Keranjang sebelumnya dipulihkan."
+- **Dihapus** saat keranjang dikosongkan (Kosongkan, Tahan pesanan) dan **di dalam transaksi yang sama dengan penyimpanan penjualan** (`saveSale`), sehingga mati lampu tepat setelah bayar tidak memunculkan barang yang sudah terjual.
+- **Kedaluwarsa:** isi lebih tua dari 24 jam dibuang tanpa dipulihkan. Isi yang rusak atau tak terbaca juga dibuang.
+- Tersimpan per toko di perangkat (bukan per kasir): kasir yang bergantian di perangkat dan toko yang sama akan melihat keranjang yang ditinggalkan sebelumnya. Mengganti toko memakai database toko lain, jadi keranjang tiap toko terpisah.
 
 ### Indikator
 Header menampilkan "N belum terkirim" (jumlah `sales` berstatus `pending`) dan, sejak tahap 4, "N gagal dikirim". Pengiriman: lihat bagian Push transaksi.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { addToCart, buildSale, calcTotals, cashSuggestions, MAX_QTY, receiptNo, setQty, type CartLine } from "@/lib/cart"
+import { ACTIVE_CART_MAX_AGE_MS, addToCart, buildSale, calcTotals, cashSuggestions, MAX_QTY, parseSavedCart, receiptNo, serializeCart, setQty, type CartLine } from "@/lib/cart"
 import { applyPendingStock, pendingMap } from "@/db/stock"
 
 const kopi = { id: "p1", barcode: "111", name: "Kopi", sell_price: 18000, cost_price: 12000 }
@@ -115,5 +115,22 @@ describe("stok pending", () => {
   it("tanpa pending mengembalikan data apa adanya", () => {
     const src = [{ id: "p1", stock: 2 }]
     expect(applyPendingStock(src, new Map())).toBe(src)
+  })
+})
+
+describe("keranjang tersimpan", () => {
+  const line = { product_id: "p1", barcode: "1", name: "Kopi", qty: 2, unit_price: 1000, cost_price: 600 }
+  const now = new Date("2026-12-12T10:00:00Z")
+  it("bolak-balik utuh", () => {
+    expect(parseSavedCart(serializeCart([line], 500, now), now)).toEqual({ lines: [line], discount: 500 })
+  })
+  it("membuang kosong, rusak, kedaluwarsa, dan baris tak sah", () => {
+    expect(parseSavedCart(undefined, now)).toBeNull()
+    expect(parseSavedCart("bukan json", now)).toBeNull()
+    expect(parseSavedCart(serializeCart([], 0, now), now)).toBeNull()
+    const old = new Date(now.getTime() - ACTIVE_CART_MAX_AGE_MS - 1000)
+    expect(parseSavedCart(serializeCart([line], 0, old), now)).toBeNull()
+    expect(parseSavedCart(serializeCart([{ ...line, qty: 0 }], 0, now), now)).toBeNull()
+    expect(parseSavedCart(serializeCart([{ ...line, unit_price: 1.5 }], 0, now), now)).toBeNull()
   })
 })

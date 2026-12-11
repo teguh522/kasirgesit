@@ -121,6 +121,7 @@ Mengikuti preview `CashierScreen` di design system.
 - Baris: nama, harga satuan, subtotal baris, `QtyStepper` (− / jumlah / +; "−" pada jumlah 1 menghapus baris). Jumlah 1–9999.
 - Ringkasan: Subtotal, Diskon (kolom rupiah; dibatasi subtotal), **Total** gaya `display` (32/800).
 - Tombol utama **Bayar (F9)** (`size="lg"`, satu-satunya tombol `default`), tombol sekunder **Tahan pesanan (F4)**, dan **Pesanan tertahan (n)** yang membuka daftar (`Sheet`) untuk melanjutkan.
+- Keranjang otomatis tersimpan dan dipulihkan setelah muat ulang atau mati lampu (tahap 13; aturan di [offline-sync.md](offline-sync.md#keranjang-aktif-tahap-13)). Setelah dipulihkan muncul toast "Keranjang sebelumnya dipulihkan."
 - Keranjang kosong: pesan "Keranjang masih kosong. Pindai atau pilih produk." dan Bayar nonaktif.
 
 **Pembayaran** (`PaymentDialog`)

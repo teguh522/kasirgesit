@@ -2,6 +2,11 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-12 — Tahap 13: Keranjang tahan mati lampu (Selesai)
+- Keranjang kasir yang berjalan disimpan otomatis ke `meta` (`cart.active`) dan dipulihkan saat layar Kasir dibuka; dihapus atomik bersama penyimpanan penjualan; kedaluwarsa 24 jam. Hanya frontend; tanpa perubahan API atau skema.
+- Dokumen diubah: offline-sync.md, frontend.md, roadmap.md, README.md.
+- Diuji: `tsc`, 73 tes frontend (2 baru: serialisasi dan penolakan data rusak/kedaluwarsa), build, dan Chrome dengan backend nyata (keranjang pulih setelah muat ulang dengan total benar; setelah bayar, IndexedDB berisi 1 penjualan dan tanpa `cart.active`). Belum diuji: mematikan daya sungguhan; kedaluwarsa 24 jam hanya lewat tes unit.
+
 ### 2026-12-12 — Tahap 12: Ganti sandi mandiri (Selesai)
 - Endpoint baru `POST /api/auth/change-password` (semua peran, wajib sandi lama, dibatasi pembatas login, aturan panjang sama dengan halaman Pengguna). Kartu "Ganti sandi" di Pengaturan; hash login offline di perangkat ikut diperbarui. Tanpa perubahan skema. Token lama tidak dicabut (risiko dicatat di security.md).
 - Dokumen diubah: api.md, security.md, offline-sync.md, frontend.md, roadmap.md, README.md.

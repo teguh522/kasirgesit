@@ -112,6 +112,9 @@ Semua peran bisa mengganti sandi/PIN sendiri dari Pengaturan (online, wajib sand
 - **12b Frontend** (Selesai, 2026-12-12): kartu "Ganti sandi" di Pengaturan, hash login offline diperbarui.
 - Di luar tahap 12 (ditunda): pencabutan token/sesi lama setelah ganti sandi, "lupa sandi" mandiri (reset lewat email/WA).
 
+## Tahap 13 — Keranjang tahan mati lampu (Selesai)
+Keranjang kasir yang belum dibayar disimpan ke IndexedDB (`meta`, kunci `cart.active`) dan dipulihkan saat aplikasi dibuka lagi. Rancangan: [offline-sync.md](offline-sync.md#keranjang-aktif-tahap-13), [frontend.md](frontend.md). Tanpa perubahan backend, API, atau skema Dexie.
+
 ## Sebelum dipakai di toko (belum terverifikasi)
 Bukan fitur baru; semuanya belum pernah dicoba di lingkungan nyata. Centang di sini setelah dicoba dan catat hasilnya.
 - [ ] **Pemindai barcode USB**: scan di layar Kasir dan Produk, termasuk barcode yang tidak ditemukan.

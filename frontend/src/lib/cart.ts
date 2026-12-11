@@ -112,3 +112,33 @@ export function buildSale(i: BuildSaleInput): Sale {
     sync_status: "pending",
   }
 }
+
+export const ACTIVE_CART_KEY = "cart.active"
+export const ACTIVE_CART_MAX_AGE_MS = 24 * 60 * 60 * 1000
+
+export function serializeCart(lines: CartLine[], discount: number, now: Date): string {
+  return JSON.stringify({ lines, discount, saved_at: now.toISOString() })
+}
+
+/** Baca keranjang tersimpan. null bila kosong, rusak, tak berbentuk benar, atau lebih tua dari 24 jam. */
+export function parseSavedCart(raw: string | undefined, now: Date): { lines: CartLine[]; discount: number } | null {
+  if (!raw) return null
+  try {
+    const d = JSON.parse(raw)
+    const savedAt = Date.parse(d?.saved_at)
+    if (!Array.isArray(d?.lines) || !Number.isFinite(savedAt)) return null
+    if (now.getTime() - savedAt > ACTIVE_CART_MAX_AGE_MS || savedAt - now.getTime() > 60_000) return null
+    const lines: CartLine[] = []
+    for (const l of d.lines) {
+      const ok =
+        l && typeof l.product_id === "string" && typeof l.name === "string" && typeof l.barcode === "string" &&
+        Number.isInteger(l.qty) && l.qty > 0 && Number.isInteger(l.unit_price) && Number.isInteger(l.cost_price)
+      if (!ok) return null
+      lines.push({ product_id: l.product_id, barcode: l.barcode, name: l.name, qty: Math.min(l.qty, MAX_QTY), unit_price: l.unit_price, cost_price: l.cost_price })
+    }
+    if (lines.length === 0) return null
+    return { lines, discount: Number.isFinite(d.discount) ? Math.max(0, Math.round(d.discount)) : 0 }
+  } catch {
+    return null
+  }
+}

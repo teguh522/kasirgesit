@@ -15,7 +15,7 @@ import { PaymentDialog } from "@/components/pos/PaymentDialog"
 import { ProductCard } from "@/components/pos/ProductCard"
 import { Receipt } from "@/components/pos/Receipt"
 import { db, type HeldOrder, type PaymentMethod, type Product, type Sale } from "@/db/db"
-import { holdOrder, saveSale } from "@/db/sales"
+import { holdOrder, loadActiveCart, saveActiveCart, saveSale } from "@/db/sales"
 import { getOpenShift } from "@/db/shifts"
 import { CloseShiftDialog, OpenShiftCard, ShiftBar } from "@/components/pos/ShiftControls"
 import { useShortcuts } from "@/hooks/useShortcuts"
@@ -89,6 +89,39 @@ export function Cashier() {
       toast.error(`Produk dengan kode "${q}" tidak ditemukan. Periksa kodenya atau cari dengan nama.`)
     }
   }
+
+  // Pulihkan keranjang yang tersimpan (mati lampu/muat ulang) sekali, setelah produk siap; lalu simpan tiap perubahan.
+  const [restored, setRestored] = useState(false)
+  useEffect(() => {
+    if (restored || products === undefined) return
+    let cancelled = false
+    void loadActiveCart().then((saved) => {
+      if (cancelled) return
+      if (saved) {
+        const byId = new Map(active.map((p) => [p.id, p]))
+        const back: CartLine[] = []
+        const dropped: string[] = []
+        for (const it of saved.lines) {
+          const p = byId.get(it.product_id)
+          if (!p) dropped.push(it.name)
+          else back.push({ ...it, name: p.name, barcode: p.barcode, unit_price: p.sell_price, cost_price: p.cost_price })
+        }
+        if (back.length) {
+          setLines((cur) => (cur.length ? cur : back))
+          setDiscount((d) => (d ? d : saved.discount))
+          toast.success("Keranjang sebelumnya dipulihkan.")
+        }
+        if (dropped.length) toast.warning(`${dropped.join(", ")} sudah tidak dijual dan dibuang dari keranjang.`)
+      }
+      setRestored(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [restored, products, active])
+  useEffect(() => {
+    if (restored) void saveActiveCart(lines, discount)
+  }, [restored, lines, discount])
 
   function resetCart() {
     setLines([])
