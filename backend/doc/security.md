@@ -110,8 +110,14 @@ Produksi wajib HTTPS (sertifikat dan blok TLS ditulis `certbot --nginx` di serve
 - Perlindungan klik ganda dan kirim ulang: `id` retur dibuat klien dan idempoten, baris struk dikunci saat retur, dan jumlah dibatasi sisa.
 - Risiko yang diterima di MVP: admin bisa meretur struk fiktif atau menandai barang "masuk stok" tanpa pemeriksaan fisik (menaikkan stok dan mengurangi omzet). Belum ada log aktivitas, tetapi setiap retur menyimpan `created_by`, `created_at`, struk asal, alasan, dan menulis kartu stok (`reason = return`, `ref_id` = retur), sehingga bisa ditelusuri.
 
+## Ganti sandi sendiri (tahap 12)
+- `POST /api/auth/change-password` untuk semua peran; mengubah **hanya** sandi milik pengguna di token (`sub`), tidak ada ID dari klien.
+- Wajib menyertakan sandi lama (melindungi dari perangkat yang ditinggal dalam keadaan masuk). Salah sandi lama dihitung ke pembatas login (5/menit per tenant+username+IP) dan memakai pesan yang sama untuk semua kegagalan sandi.
+- Aturan panjang sama dengan pengelolaan pengguna (admin/owner 8, PIN kasir 4); maksimal 72 byte karena bcrypt.
+- Risiko yang diterima: token lama (maks 8 jam) dan perangkat lain yang sedang masuk tetap berlaku setelah sandi diganti; login offline di perangkat lain tetap menerima sandi lama sampai perangkat itu login online sekali lagi (hash lokal hanya diperbarui di perangkat yang mengganti). Tuntas bersama pencabutan token.
+- Pemilik yang lupa sandi masih dibantu platform admin; admin/kasir dibantu owner lewat halaman Pengguna.
+
 ## Yang belum ada (catat sebelum dibangun)
 
 - Pencabutan token/sesi dari server (token berlaku sampai kedaluwarsa).
 - Log aktivitas (void, ubah harga) untuk audit.
-- Ganti sandi oleh pengguna sendiri.

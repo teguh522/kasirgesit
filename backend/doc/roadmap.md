@@ -105,6 +105,13 @@ Keputusan: **retur per barang** (sebagian, berkali-kali sampai habis; void penuh
 - Di luar tahap 11 (ditunda): retur oleh kasir dan retur offline dari layar Kasir, persetujuan dua tahap, penukaran barang (tukar langsung), retur dengan metode pengembalian berbeda dari metode asal, pembagian refund untuk struk berbayar campuran, batas hari retur.
 - Catatan rilis: tenant yang **sudah ada** tidak otomatis mendapat modul ini; nyalakan `sales.returns` di konsol platform.
 
+## Tahap 12 — Ganti sandi mandiri (Selesai)
+Semua peran bisa mengganti sandi/PIN sendiri dari Pengaturan (online, wajib sandi lama). Rancangan: [api.md](api.md#post-apiauthchange-password-tahap-12), [security.md](security.md#ganti-sandi-sendiri-tahap-12), [offline-sync.md](offline-sync.md#ganti-sandi-tahap-12), [frontend.md](frontend.md#ganti-sandi-tahap-12).
+
+- **12a Backend** (Selesai, 2026-12-12): `POST /api/auth/change-password`, pembatas login dipakai bersama, tes.
+- **12b Frontend** (Selesai, 2026-12-12): kartu "Ganti sandi" di Pengaturan, hash login offline diperbarui.
+- Di luar tahap 12 (ditunda): pencabutan token/sesi lama setelah ganti sandi, "lupa sandi" mandiri (reset lewat email/WA).
+
 ## Sebelum dipakai di toko (belum terverifikasi)
 Bukan fitur baru; semuanya belum pernah dicoba di lingkungan nyata. Centang di sini setelah dicoba dan catat hasilnya.
 - [ ] **Pemindai barcode USB**: scan di layar Kasir dan Produk, termasuk barcode yang tidak ditemukan.
@@ -122,7 +129,7 @@ Urutan menurut manfaat untuk toko dan seberapa mungkin dibutuhkan; belum dijadwa
 | --- | --- | --- |
 | (masuk Tahap 11) | **Retur / void transaksi** | Dikerjakan sebagai Tahap 11 (retur per barang oleh admin, online). Retur oleh kasir/offline dan penukaran barang tetap ditunda. |
 | (masuk Tahap 10) | **Stok opname** | Dikerjakan sebagai Tahap 10 (sesi opname). Koreksi cepat per produk tanpa sesi tetap ditunda. |
-| Tinggi | **Ganti sandi mandiri dan kelola kasir** | Sandi/PIN belum bisa diubah pengguna. Kelola kasir dari aplikasi masuk tahap 7d (halaman Pengguna untuk owner); ganti sandi mandiri tetap ditunda. Lihat "Yang belum ada" di [security.md](security.md#yang-belum-ada-catat-sebelum-dibangun). |
+| (masuk Tahap 12) | **Ganti sandi mandiri dan kelola kasir** | Kelola kasir sudah ada (tahap 7d, halaman Pengguna); ganti sandi mandiri dikerjakan sebagai Tahap 12. Pencabutan token dan "lupa sandi" tetap ditunda. Lihat "Yang belum ada" di [security.md](security.md#yang-belum-ada-catat-sebelum-dibangun). |
 | Sedang | **Log aktivitas** | Menutup risiko yang diterima di [security.md](security.md): cetak ulang struk, impor produk, transaksi dengan harga yang dipilih sendiri, dan void/ubah harga tidak berjejak. |
 | (masuk Tahap 8) | **Supplier dan PO** | Dikerjakan sebagai Tahap 8. Hutang/pembayaran supplier dan retur ke supplier tetap ditunda. |
 | Sedang | **Pengelolaan kategori sebagai tabel** | Kategori masih teks bebas di produk, rawan salah ketik. |

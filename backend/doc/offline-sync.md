@@ -173,6 +173,9 @@ Shift lebih dulu karena server menolak transaksi dengan `shift_id` yang belum di
 ## Supplier dan PO (tahap 8)
 Online saja, seperti Laporan dan Barang masuk: tidak ada tabel Dexie baru dan tidak ada outbox. Halaman Pembelian meminta data langsung ke server; offline menampilkan "Pembelian butuh internet". Daftar produk untuk memilih barang di PO diambil dari tabel `products` lokal (hasil pull). Setelah barang diterima, klien memicu sinkronisasi agar stok dan harga beli terbaru ikut tertarik ke perangkat.
 
+## Ganti sandi (tahap 12)
+Hanya online (server dihubungi dulu). Setelah server menjawab `204`, klien menghitung ulang hash PBKDF2 dari sandi baru dan menimpa `deviceDb.credentials` untuk `kodeusaha|username` (`saveCredential`, sesi dipertahankan) sehingga login offline berikutnya di perangkat ini memakai sandi baru. Di perangkat lain, hash lokal lama tetap ada sampai login online berikutnya di sana.
+
 ## Stok opname (tahap 10)
 Online saja, seperti Pembelian dan Laporan: tidak ada tabel Dexie baru dan tidak ada outbox. Halaman Stok opname meminta data langsung ke server; offline menampilkan "Stok opname butuh internet". Daftar produk untuk dicari/dipindai diambil dari tabel `products` lokal (hasil pull). Setelah opname **selesai**, klien memicu sinkronisasi agar stok baru ikut tertarik ke perangkat.
 

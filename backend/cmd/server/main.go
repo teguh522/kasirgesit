@@ -76,6 +76,7 @@ func main() {
 	})
 	handle("POST /api/auth/login", auth.Login)
 	handle("POST /api/auth/switch-store", auth.SwitchStore, authed)
+	handle("POST /api/auth/change-password", auth.ChangePassword, authed, tenant)
 	handle("GET /api/me", auth.Me, authed, tenant)
 
 	handle("GET /api/store", store.Get, authed, tenant, staff)

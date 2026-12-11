@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { ChangePasswordCard } from "@/components/pos/ChangePasswordCard"
 import { db } from "@/db/db"
 import { api } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
@@ -126,6 +127,8 @@ export function Settings() {
           </form>
         </CardContent>
       </Card>
+
+      <ChangePasswordCard online={online} />
 
       {user?.role === "owner" && (
         <Card className="shadow-card">

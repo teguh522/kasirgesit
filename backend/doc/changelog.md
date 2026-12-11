@@ -2,6 +2,11 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-12 — Tahap 12: Ganti sandi mandiri (Selesai)
+- Endpoint baru `POST /api/auth/change-password` (semua peran, wajib sandi lama, dibatasi pembatas login, aturan panjang sama dengan halaman Pengguna). Kartu "Ganti sandi" di Pengaturan; hash login offline di perangkat ikut diperbarui. Tanpa perubahan skema. Token lama tidak dicabut (risiko dicatat di security.md).
+- Dokumen diubah: api.md, security.md, offline-sync.md, frontend.md, roadmap.md, README.md.
+- Diuji: `go vet`, `go test -p 1 ./...` (4 tes baru: alur, validasi, PIN kasir, pembatas), `tsc`, 71 tes frontend, build, dan 9 pemeriksaan Chrome dengan backend nyata (validasi, sandi lama salah, berhasil, login offline memakai sandi baru, kartu nonaktif saat offline). Hasil akhir sama dengan rencana; kasir melihat judul "Ganti PIN".
+
 ### 2026-12-11 — Tahap 11: Retur penjualan (Selesai)
 - Modul baru `sales.returns` (per toko, online saja, admin/owner): retur **per barang** dari struk yang sudah di server, boleh sebagian dan berkali-kali; struk asal tidak diubah. Nilai retur dihitung server (diskon transaksi dibagi sebanding, total retur semua barang = total struk persis). Uang kembali mengikuti metode bayar asal; retur tunai dibebankan ke shift terbuka yang dipilih. Tiap baris ditandai **masuk stok** (stok bertambah, `stock_movements` `reason = return`, harga pokok kembali) atau **rusak** (stok tidak berubah). `id` retur dibuat klien (idempoten).
 - Endpoint baru: `GET /api/sales`, `GET /api/sales/{id}`, `POST /api/sales/{id}/returns`, `GET /api/returns`, `GET /api/returns/{id}`, `GET /api/shifts/open`. Tabel baru: `sale_returns`, `sale_return_items`. Laporan harian menambah `returns_count`, `returns_total`, `returns_cost`, `net_total`, `net_profit`, `returns_by_payment`, `daily[].returns_total`, `shifts[].cash_refunds`; `shifts[].difference` kini memperhitungkan retur tunai. Laporan stok menambah `return_qty`. Halaman baru `/retur`.

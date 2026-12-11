@@ -1,0 +1,91 @@
+import { useState, type FormEvent } from "react"
+import { CircleAlert, KeyRound } from "lucide-react"
+import { toast } from "sonner"
+
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { api } from "@/lib/api"
+import { useAuth } from "@/lib/auth"
+import { saveCredential } from "@/lib/localAuth"
+import { validatePasswordChange } from "@/lib/password"
+
+/** Ganti sandi/PIN sendiri (online). Kontrak: api.md, POST /api/auth/change-password; offline: offline-sync.md. */
+export function ChangePasswordCard({ online }: { online: boolean }) {
+  const { user, session } = useAuth()
+  const cashier = user?.role === "cashier"
+  const word = cashier ? "PIN" : "sandi"
+  const [form, setForm] = useState({ current: "", next: "", repeat: "" })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value })
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!user || !session) return
+    const problem = validatePasswordChange(user.role, form.current, form.next, form.repeat)
+    if (problem) return setError(problem)
+    setBusy(true)
+    setError(null)
+    try {
+      await api("/auth/change-password", { method: "POST", json: { current_password: form.current, new_password: form.next } })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Gagal mengganti ${word}. Coba lagi.`)
+      setBusy(false)
+      return
+    }
+    // Perbarui hash login offline di perangkat ini; kegagalan di sini tidak membatalkan penggantian di server.
+    try {
+      await saveCredential(session.tenant.code, user.username, form.next, user, session)
+    } catch {
+      toast.warning("Sandi diganti, tetapi login tanpa internet di perangkat ini baru memakai sandi baru setelah Anda masuk lagi.")
+    }
+    setForm({ current: "", next: "", repeat: "" })
+    setBusy(false)
+    toast.success(cashier ? "PIN diperbarui." : "Sandi diperbarui.")
+  }
+
+  const off = !online || busy
+  return (
+    <Card className="shadow-card">
+      <CardHeader>
+        <CardTitle className="text-lg font-bold">{cashier ? "Ganti PIN" : "Ganti sandi"}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={submit} className="grid gap-4" noValidate>
+          {!online && (
+            <p role="status" className="rounded-md bg-warning-soft p-3 text-sm font-medium text-warning">
+              Anda sedang offline. Ganti {word} butuh internet; sambungkan lalu coba lagi.
+            </p>
+          )}
+          <div className="grid gap-1.5">
+            <Label htmlFor="pw-current">{cashier ? "PIN" : "Sandi"} saat ini</Label>
+            <Input id="pw-current" type="password" autoComplete="current-password" value={form.current} onChange={set("current")} disabled={off} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="pw-next">{cashier ? "PIN" : "Sandi"} baru</Label>
+            <Input id="pw-next" type="password" autoComplete="new-password" value={form.next} onChange={set("next")} disabled={off} />
+            <p className="text-xs text-muted-foreground">Minimal {cashier ? "4 karakter" : "8 karakter"}.</p>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="pw-repeat">Ulangi {word} baru</Label>
+            <Input id="pw-repeat" type="password" autoComplete="new-password" value={form.repeat} onChange={set("repeat")} disabled={off} />
+          </div>
+          {error && (
+            <div role="alert" className="flex gap-2 rounded-md bg-accent p-3 text-sm font-medium text-destructive">
+              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>{error}</span>
+            </div>
+          )}
+          <div>
+            <Button type="submit" disabled={off}>
+              <KeyRound aria-hidden />
+              {busy ? "Menyimpan..." : `Simpan ${word} baru`}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  )
+}

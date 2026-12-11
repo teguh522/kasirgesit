@@ -272,6 +272,9 @@ Rute `/opname`, menu **Opname** (ikon `ClipboardCheck`; label pendek agar muat d
 
 Tinggi tombol 40px, sama dalam satu baris/grup. Di HP (< 640px): sheet penuh lebar, tombol aksi selebar layar dan bertumpuk (satu utama di atas), halaman tidak boleh bergeser horizontal.
 
+## Ganti sandi (tahap 12)
+Kartu "Ganti sandi" di halaman Pengaturan, untuk semua peran. Tiga kolom (`type="password"`, `autocomplete` current-password/new-password): Sandi saat ini, Sandi baru, Ulangi sandi baru; label "PIN" untuk kasir. Tombol "Simpan sandi baru" (ikon `KeyRound`, tinggi 40px). Validasi klien: panjang minimal, ulangan sama, beda dari lama. Offline: kolom dan tombol nonaktif dengan keterangan "Anda sedang offline. Ganti sandi butuh internet." Berhasil: toast "Sandi diperbarui.", kolom dikosongkan, hash login offline diperbarui.
+
 ## Retur penjualan (tahap 11: Selesai)
 
 Rute `/retur`, menu **Retur** (ikon `Undo2`; bar bawah HP kini 7 item untuk admin dengan semua modul, tiap item minimal 44px) hanya untuk admin/owner **dan** tenant yang modul `sales.returns`-nya aktif (`FEATURE.returns` di `lib/features.ts`); rute lain mengarahkan ke `/`. Hanya online: offline menampilkan kartu "Retur butuh internet. Sambungkan lalu muat ulang." (formulir atau detail yang sedang terbuka tetap tampil). Kode: `pages/Returns.tsx`, `components/pos/{ReturnForm,ReturnSheet}.tsx`, `lib/returns.ts` (tipe, hitung nilai retur, validasi; diuji).

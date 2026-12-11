@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -215,6 +216,62 @@ func (a *Auth) SwitchStore(w http.ResponseWriter, r *http.Request) {
 	}
 	sess.Token = token
 	httpx.JSON(w, http.StatusOK, sess)
+}
+
+type changePasswordRequest struct {
+	CurrentPassword string `json:"current_password"`
+	NewPassword     string `json:"new_password"`
+}
+
+// ChangePassword mengganti sandi/PIN milik pengguna di token. Sandi lama wajib benar; salah sandi lama
+// dihitung pada pembatas yang sama dengan login (kunci terpisah agar tidak saling mereset).
+func (a *Auth) ChangePassword(w http.ResponseWriter, r *http.Request) {
+	c, _ := middleware.FromContext(r.Context())
+	var req changePasswordRequest
+	if !httpx.Decode(w, r, &req) {
+		return
+	}
+	var u models.User
+	if err := a.DB.Where("id = ? AND tenant_id = ? AND active = ?", c.Subject, c.TenantID, true).First(&u).Error; err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
+		return
+	}
+	key := "ganti|" + strconv.FormatUint(uint64(u.TenantID), 10) + "|" + u.Username + "|" + clientIP(r, a.TrustProxy)
+	if !a.limiter.allow(key) {
+		httpx.Error(w, http.StatusTooManyRequests, "Terlalu banyak percobaan. Tunggu 1 menit lalu coba lagi.")
+		return
+	}
+	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(req.CurrentPassword)) != nil {
+		a.limiter.fail(key)
+		httpx.Error(w, http.StatusUnauthorized, "Sandi saat ini salah. Periksa lalu coba lagi.")
+		return
+	}
+	a.limiter.reset(key)
+
+	switch {
+	case u.Role == models.RoleCashier && len(req.NewPassword) < 4:
+		httpx.Error(w, http.StatusUnprocessableEntity, "PIN baru minimal 4 karakter.")
+		return
+	case u.Role != models.RoleCashier && len(req.NewPassword) < 8:
+		httpx.Error(w, http.StatusUnprocessableEntity, "Kata sandi baru minimal 8 karakter.")
+		return
+	case len(req.NewPassword) > 72:
+		httpx.Error(w, http.StatusUnprocessableEntity, "Sandi baru terlalu panjang. Gunakan paling banyak 72 karakter.")
+		return
+	case req.NewPassword == req.CurrentPassword:
+		httpx.Error(w, http.StatusUnprocessableEntity, "Sandi baru harus berbeda dari sandi saat ini.")
+		return
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "Gagal menyimpan sandi baru. Coba lagi.")
+		return
+	}
+	if err := a.DB.Model(&models.User{}).Where("id = ?", u.ID).Update("password_hash", string(hash)).Error; err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "Gagal menyimpan sandi baru. Coba lagi.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // Me mengembalikan sesi terkini (pengguna, tenant, toko, fitur) tanpa token baru.

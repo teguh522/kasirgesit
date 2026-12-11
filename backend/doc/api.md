@@ -67,6 +67,7 @@ Semua data dibatasi ke `store_id` (toko aktif) dari token; klien tidak pernah me
 | GET | `/api/shifts/open` | admin; fitur `sales.returns` | Ada (tahap 11) |
 | POST | `/api/products/import` | admin; fitur `inventory.import` | Ada (tahap 5b); fitur: Ada (7a) |
 | POST | `/api/auth/switch-store` | login | Ada (dikerjakan bersama 7c) |
+| POST | `/api/auth/change-password` | login (semua peran) | Ada (tahap 12) |
 | GET | `/api/stores` | owner | Ada |
 | POST | `/api/stores` | owner | Ada |
 | PUT | `/api/stores/{id}` | owner | Ada |
@@ -108,6 +109,14 @@ Sebelum tahap 7: request `{"username","password"}`, response `{"token","user":{i
 
 ### POST /api/auth/switch-store (tahap 7c: Ada)
 Body: `{"store_id": 2}`. Memeriksa bahwa toko aktif dan boleh diakses pengguna, lalu menerbitkan token baru. Response `200`: sama dengan login (token baru dan `active_store_id`). `403` toko tidak boleh diakses atau nonaktif; `404` toko tidak ada di tenant ini.
+
+### POST /api/auth/change-password (tahap 12)
+Pengguna mengganti sandi/PIN **miliknya sendiri**. Semua peran (owner, admin, kasir); tanpa pemeriksaan fitur modul; tenant harus aktif (`TenantGuard`).
+
+Body: `{"current_password": "...", "new_password": "..."}`. Response `204` tanpa isi.
+- Sandi lama diperiksa dengan bcrypt. Salah: `401` "Sandi saat ini salah. Periksa lalu coba lagi." Percobaan salah dihitung pada pembatas login yang sama (kunci terpisah `ganti|tenant|username|IP`, 5 per menit) dan memberi `429` "Terlalu banyak percobaan. Tunggu 1 menit lalu coba lagi."; berhasil mereset hitungan.
+- Aturan sandi baru sama dengan halaman Pengguna: owner/admin minimal 8 karakter ("Kata sandi baru minimal 8 karakter."), kasir (PIN) minimal 4 ("PIN baru minimal 4 karakter."), maksimal 72 byte (batas bcrypt, `422`). Sandi baru sama dengan yang lama ditolak `422` ("Sandi baru harus berbeda dari sandi saat ini.").
+- Token yang sedang dipakai tetap berlaku (tidak ada pencabutan token dari server; lihat [security.md](security.md)). `updated_at` pengguna ikut berubah.
 
 ### GET /api/me
 Mengembalikan pengguna dari token. Tahap 7a (Ada): response berbentuk sama dengan login tanpa `token` (`user`, `tenant`, `stores`, `active_store_id`, `features`), sehingga klien memperbarui fitur dan daftar toko tanpa login ulang; disimpan di Dexie untuk dipakai offline. `401` bila user nonaktif/tidak ada.
