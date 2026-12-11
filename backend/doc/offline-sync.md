@@ -56,7 +56,7 @@ Keterbatasan yang diketahui: bila >5000 baris punya `updated_at` identik persis 
 
 Verifikasi lokal hanya membuka data di perangkat itu; tidak memberi akses ke server. Pertimbangan keamanan: [security.md](security.md).
 
-Token JWT berlaku 12 jam. Saat online dan server menjawab `401` pada permintaan bertoken, pengguna dikembalikan ke layar login (data lokal tetap).
+Token JWT berlaku 8 jam. Saat online dan server menjawab `401` pada permintaan bertoken, pengguna dikembalikan ke layar login (data lokal tetap).
 
 ## Transaksi lokal (tahap 3)
 

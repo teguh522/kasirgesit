@@ -2,6 +2,9 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-11 — Masa berlaku token login 8 jam (Selesai)
+- `tokenTTL` di `handlers/auth.go` turun dari 12 jam ke 8 jam agar sesuai satu shift; berlaku untuk token tenant dan token konsol platform. Tidak ada perubahan API atau skema. Dampak: pengguna yang masuk lebih dari 8 jam lalu harus login ulang (online); token yang sudah terbit tetap berlaku sampai habis menurut masa berlakunya sendiri. Dokumen diubah: security.md, offline-sync.md.
+
 ### 2026-12-11 — Tahap 10: Stok opname (Selesai)
 - Modul baru `inventory.opname` (per toko, online saja, admin/owner): sesi opname dengan status `draft` → `completed`/`cancelled`, nomor `OP-YYYYMMDD-NNNN`, satu draf per toko, boleh sebagian. Saat selesai, stok disesuaikan `stock + (counted − system)` dan dicatat di `stock_movements` (`reason = adjustment`, `ref_id` = opname). `system_qty` adalah snapshot stok saat produk dihitung. Laporan stok mendapat `adjustment_qty`.
 - Endpoint baru: `/api/stock-opnames` (daftar, buat), `/{id}`, `/{id}/items` (PUT, DELETE per produk), `/{id}/complete`, `/{id}/cancel`. Tabel baru: `stock_opnames`, `stock_opname_items`. Halaman baru `/opname` dengan peringatan transaksi belum terkirim dan cetak lembar hitung.

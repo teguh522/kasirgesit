@@ -16,7 +16,7 @@ import (
 	"kasirgesit/internal/tenancy"
 )
 
-const tokenTTL = 12 * time.Hour
+const tokenTTL = 8 * time.Hour
 
 // dummyHash dipakai agar waktu respons sama baik user ada maupun tidak.
 var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("dummy-password"), bcrypt.DefaultCost)
