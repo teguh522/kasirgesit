@@ -45,7 +45,7 @@ Aturan: harus ada minimal satu **owner** aktif per tenant.
 | store_id | uint, index | |
 | barcode | text, wajib | unik per toko **hanya untuk baris yang belum dihapus** (partial unique index `WHERE deleted_at IS NULL`) |
 | name | text, index | |
-| category | text, index | teks bebas (belum tabel sendiri) |
+| category | text, index | teks bebas, tetap kolom teks (bukan tabel). Sejak tahap 14 server merapikan: spasi di tepi dibuang, spasi ganda jadi satu, dan bila toko sudah punya kategori yang sama **tanpa membedakan huruf besar/kecil**, ejaan yang sudah ada dipakai ("makanan" menjadi "Makanan") |
 | unit | text, default `pcs` | |
 | cost_price | bigint, default 0 | harga beli |
 | sell_price | bigint, default 0 | harga jual |

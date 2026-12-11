@@ -148,7 +148,9 @@ Response: array produk.
 `deleted_at` hanya muncul bila produk terhapus (hanya pada query `since`).
 
 ### POST /api/products (admin) → 201
-Body: `barcode`*, `name`*, `category`, `unit` (default `pcs`), `cost_price`, `sell_price`, `stock`, `min_stock`, `active`.
+Body: `barcode`*, `name`*, `category` (dirapikan server, lihat bawah), `unit` (default `pcs`), `cost_price`, `sell_price`, `stock`, `min_stock`, `active`.
+
+**Kategori dirapikan (tahap 14):** pada tambah, ubah, dan impor produk, `category` dibersihkan (spasi tepi dibuang, spasi ganda jadi satu). Bila produk lain di toko yang sama (belum dihapus) sudah memakai kategori yang sama tanpa membedakan huruf besar/kecil, ejaan yang paling banyak dipakai di sana dipakai, sehingga "makanan", "MAKANAN", dan "Makanan" tidak lagi menjadi tiga kategori. Respons memuat nilai akhir yang tersimpan. Pada impor, baris dalam satu berkas juga diseragamkan (ejaan pertama menang).
 `*` wajib. Harga dan stok minimum tidak boleh minus. `409` bila barcode sudah dipakai produk aktif di toko yang sama.
 
 ### PUT /api/products/{id} (admin)

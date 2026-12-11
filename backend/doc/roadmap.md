@@ -115,6 +115,9 @@ Semua peran bisa mengganti sandi/PIN sendiri dari Pengaturan (online, wajib sand
 ## Tahap 13 — Keranjang tahan mati lampu (Selesai)
 Keranjang kasir yang belum dibayar disimpan ke IndexedDB (`meta`, kunci `cart.active`) dan dipulihkan saat aplikasi dibuka lagi. Rancangan: [offline-sync.md](offline-sync.md#keranjang-aktif-tahap-13), [frontend.md](frontend.md). Tanpa perubahan backend, API, atau skema Dexie.
 
+## Tahap 14 — Kategori rapi (Selesai)
+Versi ringan dari "Pengelolaan kategori sebagai tabel": kategori tetap teks di produk, tetapi server merapikannya agar salah ketik dan beda huruf besar tidak memecah kategori. Rancangan: [api.md](api.md), [data-model.md](data-model.md). Pembersihan kategori lama dilakukan dengan mengubah produknya (form sudah menyarankan kategori yang ada). Tabel kategori, ganti nama massal, dan gabung kategori tetap ditunda.
+
 ## Sebelum dipakai di toko (belum terverifikasi)
 Bukan fitur baru; semuanya belum pernah dicoba di lingkungan nyata. Centang di sini setelah dicoba dan catat hasilnya.
 - [ ] **Pemindai barcode USB**: scan di layar Kasir dan Produk, termasuk barcode yang tidak ditemukan.
@@ -135,7 +138,7 @@ Urutan menurut manfaat untuk toko dan seberapa mungkin dibutuhkan; belum dijadwa
 | (masuk Tahap 12) | **Ganti sandi mandiri dan kelola kasir** | Kelola kasir sudah ada (tahap 7d, halaman Pengguna); ganti sandi mandiri dikerjakan sebagai Tahap 12. Pencabutan token dan "lupa sandi" tetap ditunda. Lihat "Yang belum ada" di [security.md](security.md#yang-belum-ada-catat-sebelum-dibangun). |
 | Sedang | **Log aktivitas** | Menutup risiko yang diterima di [security.md](security.md): cetak ulang struk, impor produk, transaksi dengan harga yang dipilih sendiri, dan void/ubah harga tidak berjejak. |
 | (masuk Tahap 8) | **Supplier dan PO** | Dikerjakan sebagai Tahap 8. Hutang/pembayaran supplier dan retur ke supplier tetap ditunda. |
-| Sedang | **Pengelolaan kategori sebagai tabel** | Kategori masih teks bebas di produk, rawan salah ketik. |
+| Sedang | **Pengelolaan kategori sebagai tabel** | Versi ringan (rapikan teks di server) dikerjakan sebagai Tahap 14. Tabel kategori, ganti nama massal, dan gabung kategori tetap ditunda. |
 | Rendah | **Promo, member/poin** | Tambahan untuk pelanggan; belum mendesak. |
 | Rendah | **Printer ESC/POS langsung** | `window.print()` cukup untuk MVP. |
 | (masuk Tahap 7) | **Multi-cabang** | Dikerjakan sebagai bagian multi-tenant tahap 7. Laporan gabungan lintas cabang dan katalog bersama tetap ditunda. |

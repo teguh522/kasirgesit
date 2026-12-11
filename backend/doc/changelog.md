@@ -2,6 +2,11 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-12 — Tahap 14: Kategori rapi (Selesai)
+- Server merapikan `category` produk saat tambah, ubah, dan impor: spasi dibuang/diseragamkan dan ejaan mengikuti kategori yang sudah ada di toko (tak peka huruf besar/kecil). Tanpa perubahan skema; kategori lama tidak diubah otomatis. Keputusan: tabel kategori penuh tidak dikerjakan (butuh migrasi dan layar baru).
+- Dokumen diubah: api.md, data-model.md, roadmap.md, README.md.
+- Hanya backend (`cleanCategory`, `canonicalCategory` di `handlers/product.go`, dipakai juga oleh impor). Frontend tidak berubah: form produk sudah menyimpan respons server dan menyarankan kategori yang ada. Diuji: `go vet`, `go test -p 1 ./...` (3 tes baru: pembersihan, ejaan mengikuti yang ada, impor diseragamkan).
+
 ### 2026-12-12 — Tahap 13: Keranjang tahan mati lampu (Selesai)
 - Keranjang kasir yang berjalan disimpan otomatis ke `meta` (`cart.active`) dan dipulihkan saat layar Kasir dibuka; dihapus atomik bersama penyimpanan penjualan; kedaluwarsa 24 jam. Hanya frontend; tanpa perubahan API atau skema.
 - Dokumen diubah: offline-sync.md, frontend.md, roadmap.md, README.md.

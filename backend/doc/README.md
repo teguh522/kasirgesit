@@ -39,6 +39,7 @@ Folder ini adalah **sumber kebenaran** untuk seluruh tim. Aturannya: **dokumenta
 | 11 | Retur penjualan (modul `sales.returns`) | Selesai |
 | 12 | Ganti sandi mandiri | Selesai |
 | 13 | Keranjang tahan mati lampu | Selesai |
+| 14 | Kategori rapi | Selesai |
 
 ## Istilah
 

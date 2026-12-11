@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -105,6 +106,22 @@ func (p *Product) Import(w http.ResponseWriter, r *http.Request) {
 		byBarcode := make(map[string]models.Product, len(existing))
 		for _, e := range existing {
 			byBarcode[e.Barcode] = e
+		}
+		cats := map[string]string{} // huruf kecil -> ejaan yang dipakai (DB dulu, lalu ejaan pertama di berkas)
+		for i := range req.Rows {
+			c := req.Rows[i].Category
+			if c == "" {
+				continue
+			}
+			k := strings.ToLower(c)
+			if _, ok := cats[k]; !ok {
+				canon, err := canonicalCategory(tx, store, c)
+				if err != nil {
+					return err
+				}
+				cats[k] = canon
+			}
+			req.Rows[i].Category = cats[k]
 		}
 		for _, row := range req.Rows {
 			if e, ok := byBarcode[row.Barcode]; ok {

@@ -32,7 +32,7 @@ type productInput struct {
 func (in *productInput) normalize() string {
 	in.Barcode = strings.TrimSpace(in.Barcode)
 	in.Name = strings.TrimSpace(in.Name)
-	in.Category = strings.TrimSpace(in.Category)
+	in.Category = cleanCategory(in.Category)
 	in.Unit = strings.TrimSpace(in.Unit)
 	if in.Unit == "" {
 		in.Unit = "pcs"
@@ -48,6 +48,28 @@ func (in *productInput) normalize() string {
 		return "Stok minimum tidak boleh minus."
 	}
 	return ""
+}
+
+// cleanCategory membuang spasi di tepi dan mengganti spasi ganda dengan satu.
+func cleanCategory(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// canonicalCategory mengembalikan ejaan kategori yang sudah dipakai produk lain di toko (tak peka huruf
+// besar/kecil, paling banyak dipakai menang); bila belum ada, nama apa adanya. Lihat api.md, tahap 14.
+func canonicalCategory(tx *gorm.DB, store uint, name string) (string, error) {
+	if name == "" {
+		return "", nil
+	}
+	var found []string
+	err := tx.Model(&models.Product{}).
+		Where("store_id = ? AND lower(category) = lower(?)", store, name).
+		Group("category").Order("count(*) DESC, category ASC").Limit(1).
+		Pluck("category", &found).Error
+	if err != nil || len(found) == 0 {
+		return name, err
+	}
+	return found[0], nil
 }
 
 func storeID(r *http.Request) uint {
@@ -107,8 +129,13 @@ func (p *Product) Create(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusUnprocessableEntity, msg)
 		return
 	}
+	cat, err := canonicalCategory(p.DB, storeID(r), in.Category)
+	if err != nil {
+		saveFailed(w, err)
+		return
+	}
 	prod := models.Product{
-		StoreID: storeID(r), Barcode: in.Barcode, Name: in.Name, Category: in.Category, Unit: in.Unit,
+		StoreID: storeID(r), Barcode: in.Barcode, Name: in.Name, Category: cat, Unit: in.Unit,
 		CostPrice: in.CostPrice, SellPrice: in.SellPrice, Stock: in.Stock, MinStock: in.MinStock, Active: true,
 	}
 	if in.Active != nil {
@@ -135,7 +162,12 @@ func (p *Product) Update(w http.ResponseWriter, r *http.Request) {
 		notFoundOrFail(w, err)
 		return
 	}
-	prod.Barcode, prod.Name, prod.Category, prod.Unit = in.Barcode, in.Name, in.Category, in.Unit
+	cat, err := canonicalCategory(p.DB, storeID(r), in.Category)
+	if err != nil {
+		saveFailed(w, err)
+		return
+	}
+	prod.Barcode, prod.Name, prod.Category, prod.Unit = in.Barcode, in.Name, cat, in.Unit
 	prod.CostPrice, prod.SellPrice, prod.Stock, prod.MinStock = in.CostPrice, in.SellPrice, in.Stock, in.MinStock
 	if in.Active != nil {
 		prod.Active = *in.Active
