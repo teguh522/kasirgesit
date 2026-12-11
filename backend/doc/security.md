@@ -99,6 +99,11 @@ Produksi wajib HTTPS (sertifikat dan blok TLS ditulis `certbot --nginx` di serve
 - Penerimaan barang (`/receive`) menambah stok dan **mengganti harga beli produk** dengan harga di PO. Admin bisa menaikkan stok dengan membuat dan menerima PO fiktif. Risiko yang diterima di MVP: sama dengan Barang masuk (tahap 5b); belum ada log aktivitas, tetapi tiap penerimaan tercatat di `stock_movements` (`ref_id` = PO, `note` memuat nomor PO) dan PO menyimpan `created_by`, sehingga bisa ditelusuri.
 - Perlindungan klik ganda: baris PO dikunci saat penerimaan dan qty dibatasi sisa pesanan, sehingga pengiriman ganda tidak menambah stok melebihi pesanan.
 
+## Stok opname (tahap 10)
+- Hanya `owner`/`admin` dengan modul `inventory.opname` aktif (`403` bila mati); kasir tidak melihat menunya. Semua query difilter `store_id` dari token; `product_id` dari klien selalu diperiksa milik toko ini.
+- Opname **mengubah stok langsung** tanpa bukti fisik: admin bisa menaikkan stok dengan menghitung angka fiktif. Risiko yang diterima di MVP (sama dengan Barang masuk dan PO); belum ada log aktivitas, tetapi opname menyimpan `created_by`, `completed_by`, `completed_at`, dan tiap penyesuaian tercatat di `stock_movements` (`reason = adjustment`, `ref_id` = opname, `note` = nomor), sehingga bisa ditelusuri. Opname yang sudah `completed` tidak bisa diubah atau dibatalkan.
+- Perlindungan klik ganda: baris opname dikunci saat `complete` dan hanya `draft` yang diproses, sehingga penyesuaian tidak diterapkan dua kali.
+
 ## Yang belum ada (catat sebelum dibangun)
 
 - Pencabutan token/sesi dari server (token berlaku sampai kedaluwarsa).

@@ -16,6 +16,7 @@ export interface StockItem {
   status: StockStatus
   sold_qty: number
   restock_qty: number
+  adjustment_qty: number
 }
 
 export interface StockReportData {
@@ -42,8 +43,8 @@ export function stockCsv(r: StockReportData, items: StockItem[], storeName: stri
     ["Sampai (pergerakan)", r.to],
     ["Nilai persediaan", r.summary.cost_value],
     [],
-    ["Barcode", "Nama", "Kategori", "Satuan", "Stok", "Stok minimum", "Status", "Harga beli", "Harga jual", "Nilai persediaan", "Terjual", "Masuk"],
-    ...items.map((i) => [i.barcode, i.name, i.category, i.unit, i.stock, i.min_stock, STATUS_LABEL[i.status], i.cost_price, i.sell_price, i.stock_value, i.sold_qty, i.restock_qty]),
+    ["Barcode", "Nama", "Kategori", "Satuan", "Stok", "Stok minimum", "Status", "Harga beli", "Harga jual", "Nilai persediaan", "Terjual", "Masuk", "Penyesuaian"],
+    ...items.map((i) => [i.barcode, i.name, i.category, i.unit, i.stock, i.min_stock, STATUS_LABEL[i.status], i.cost_price, i.sell_price, i.stock_value, i.sold_qty, i.restock_qty, i.adjustment_qty]),
   ]
   return "﻿" + rows.map((row) => row.map(cell).join(";")).join("\r\n") + "\r\n"
 }

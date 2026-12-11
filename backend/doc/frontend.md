@@ -250,3 +250,24 @@ Rute `/pembelian`, menu **Pembelian** (ikon `Truck`) hanya untuk admin/owner **d
 **Tab Supplier.** Tombol **Tambah supplier**, kolom cari, tabel (Nama, Telepon, Alamat, Status: badge Aktif `success` / Nonaktif `warning` dengan kata + ikon). Klik baris membuka dialog `SupplierForm` (Nama*, Telepon, Alamat, Catatan, sakelar Aktif). Dialog ubah memuat tombol **Hapus supplier** (`destructive`, ikon, konfirmasi); pesan `409` dari server (masih punya PO terbuka) ditampilkan di dalam dialog.
 
 Tinggi tombol 40px (48px tidak dipakai di halaman admin), sama dalam satu baris/grup. Di HP (< 640px): tab dan filter membagi lebar, tombol aksi detail PO selebar layar dan bertumpuk (satu utama di atas), tabel digeser horizontal, halaman tidak boleh bergeser horizontal.
+
+## Stok opname (tahap 10: Selesai)
+
+Rute `/opname`, menu **Opname** (ikon `ClipboardCheck`; label pendek agar muat di bar bawah 6 item) hanya untuk admin/owner **dan** tenant yang modul `inventory.opname`-nya aktif (`FEATURE.opname` di `lib/features.ts`); rute lain mengarahkan ke `/`. Hanya online: offline menampilkan kartu "Stok opname butuh internet. Sambungkan lalu muat ulang." (bila sheet sedang terbuka, sheet tetap tampil dan menampilkan pesan offline sendiri). Kode: `pages/StockOpname.tsx`, `components/pos/{OpnameSheet,OpnameStatusBadge}.tsx`, `lib/opname.ts` (tipe, label status, selisih, ringkasan, validasi; diuji).
+
+**Daftar sesi.** Chip filter status (Semua, Draf, Selesai, Dibatalkan), tombol utama **Mulai opname** (40px); bila sudah ada draf, tombol menjadi **Lanjutkan OP-…** dan membuka draf itu. Tabel: No. opname, Status, Dibuat, Produk dihitung, Selisih qty, Selisih nilai (rata kanan, `num`); di HP dapat digeser horizontal. Badge status kata + ikon: Draf `info`, Selesai `success`, Dibatalkan `danger`. Keadaan kosong: "Belum ada stok opname. Tekan Mulai opname untuk mencocokkan stok fisik dengan sistem."
+
+**Detail/hitung (Sheet, `OpnameSheet`).**
+- **Peringatan** (kotak `role="alert"` berwarna `warning-soft`, bukan komponen alert terpisah) di atas bila outbox perangkat ini punya transaksi `pending`/`failed`: "Masih ada N transaksi yang belum terkirim. Kirim dulu agar stok sistem akurat, dan minta kasir lain melakukan hal yang sama sebelum menghitung." Disertai tombol **Kirim sekarang**.
+- Kolom cari/scan (F2): nama atau barcode dari data produk lokal (memakai `searchProducts` dari `lib/purchasing.ts`). `Enter` pada barcode yang persis cocok langsung menambah baris dan memindahkan fokus ke kolom jumlah fisik.
+- Tabel baris: Produk (nama + barcode), Stok sistem, Jumlah fisik (input angka bulat), Selisih, Nilai. Selisih selalu kata + tanda: "+3 lebih", "−2 kurang", "Sesuai". Produk yang baru dipilih muncul di atas dengan keterangan "belum disimpan" dan fokus langsung ke kolom jumlah fisik (isinya terpilih semua saat difokus). Jumlah fisik disimpan per baris saat `Enter` atau kehilangan fokus (`PUT items`), lalu fokus kembali ke kolom scan; isian kosong atau tidak valid dikembalikan ke nilai semula. Hitungan tersimpan diurutkan terbaru di atas. Tombol ikon **Hapus baris**. Selama menyimpan, baris dinonaktifkan. Di HP (< 640px) kolom Stok sistem dan Nilai disembunyikan; stok sistem tampil di bawah nama produk.
+- Ringkasan di bawah: jumlah produk dihitung, berapa kurang/lebih/sesuai, total selisih qty dan nilai.
+- Aksi (hanya `draft`): **Selesaikan opname** (tombol utama; `ConfirmDialog` berisi ringkasan dan "Stok sistem akan disesuaikan dan tidak bisa dibatalkan"), **Batalkan opname** (`variant="destructive"` bergaris + ikon + kata kerja + konfirmasi), **Cetak lembar hitung**. Opname `completed`/`cancelled` tampil baca-saja.
+- Offline: tombol simpan/selesaikan nonaktif dengan pesan "Anda sedang offline. Opname butuh internet; sambungkan lalu coba lagi."
+- Setelah selesai: toast "Opname selesai. Stok diperbarui.", detail diperbarui, dan sinkronisasi dipicu agar stok lokal ikut berubah.
+
+**Cetak lembar hitung:** `window.print()` dengan tata letak A4 `.report-print` seperti Cetak PO: nama toko, "Lembar hitung stok", tanggal, daftar produk dari data lokal (bisa disaring kategori) dengan kolom Barcode, Produk, Satuan, dan kolom Jumlah fisik dikosongkan untuk ditulis tangan. Tidak memuat stok sistem (agar penghitung tidak terpengaruh).
+
+**Laporan stok:** tab Stok mendapat kolom "Penyesuaian" (`adjustment_qty`, bertanda) di tabel dan di unduhan Excel/CSV (`lib/stockReportCsv.ts`).
+
+Tinggi tombol 40px, sama dalam satu baris/grup. Di HP (< 640px): sheet penuh lebar, tombol aksi selebar layar dan bertumpuk (satu utama di atas), halaman tidak boleh bergeser horizontal.

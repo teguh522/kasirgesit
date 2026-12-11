@@ -85,6 +85,16 @@ Modul baru `purchasing` (per toko, hanya online). Rancangan: [api.md](api.md#sup
 - Di luar tahap 8 (ditunda): hutang dan pembayaran ke supplier, retur ke supplier, harga per supplier/riwayat harga, PO offline, pengiriman PO lewat email/WhatsApp, riwayat penerimaan per PO sebagai daftar tersendiri (kini lewat kartu stok), dan kunci idempotensi.
 - Catatan rilis: tenant yang **sudah ada** tidak otomatis mendapat modul ini; nyalakan `purchasing` di konsol platform.
 
+## Tahap 10 — Stok opname (Selesai)
+Modul baru `inventory.opname` (per toko, hanya online, admin/owner). Rancangan: [api.md](api.md#stok-opname-tahap-10-modul-inventoryopname), [data-model.md](data-model.md#stok-opname-tahap-10a-ada), [frontend.md](frontend.md#stok-opname-tahap-10-selesai), [security.md](security.md#stok-opname-tahap-10), [offline-sync.md](offline-sync.md#stok-opname-tahap-10).
+
+Keputusan: bentuk **sesi opname** (dokumen berisi banyak produk, satu draf per toko, boleh sebagian); selisih dihitung dari **snapshot** stok saat produk dihitung dan diterapkan sebagai `stock + delta`; transaksi offline yang belum terkirim ditangani dengan peringatan di layar, bukan penguncian stok.
+
+- **10a Backend** (Selesai, 2026-12-11): kunci fitur `inventory.opname` dan preset `retail`; model `StockOpname`, `StockOpnameItem`; handler (buat, simpan hitungan, hapus baris, selesaikan, batalkan); `stock_movements` `reason = adjustment`; `adjustment_qty` di laporan stok. Diuji: 9 tes Go (satu draf per toko, hitung ulang dan snapshot, selesai menyesuaikan stok dan kartu stok, penjualan setelah hitung tidak hilang, selisih 0 tanpa pergerakan, validasi, produk terhapus, isolasi tenant dan fitur mati, selesai dan buat serentak hanya sekali).
+- **10b Frontend** (Selesai, 2026-12-11): halaman `/opname`, sheet hitung (scan/cari, simpan per baris, selisih berkata), peringatan outbox, cetak lembar hitung per kategori, kolom Penyesuaian di laporan stok (tabel, cetak, CSV). Diuji: `tsc`, 62 tes frontend (6 tes baru `opname.test.ts`), build, dan 38 pemeriksaan di Chrome terhadap backend nyata (scan dan fokus, hitung ulang, hapus, cetak, selesai lalu stok lokal ter-pull, laporan, batal, offline, 390px tanpa geser horizontal, tema gelap di 390 dan 820px).
+- Di luar tahap 10 (ditunda): koreksi cepat per produk tanpa sesi, opname terjadwal/berulang, opname offline, persetujuan dua tahap, penguncian penjualan selama opname.
+- Catatan rilis: tenant yang **sudah ada** tidak otomatis mendapat modul ini; nyalakan `inventory.opname` di konsol platform.
+
 ## Sebelum dipakai di toko (belum terverifikasi)
 Bukan fitur baru; semuanya belum pernah dicoba di lingkungan nyata. Centang di sini setelah dicoba dan catat hasilnya.
 - [ ] **Pemindai barcode USB**: scan di layar Kasir dan Produk, termasuk barcode yang tidak ditemukan.
@@ -101,7 +111,7 @@ Urutan menurut manfaat untuk toko dan seberapa mungkin dibutuhkan; belum dijadwa
 | Prioritas | Fitur | Alasan dan dampak |
 | --- | --- | --- |
 | Tinggi | **Retur / void transaksi** | Salah input dan barang kembali pasti terjadi; kini tidak ada cara membatalkan transaksi. Memengaruhi laporan (omzet, laba), stok (`stock_movements`), dan sinkron offline (status `void` harus idempoten). Kolom `sales.status` sudah ada. |
-| Tinggi | **Stok opname** | Mencocokkan stok fisik dengan sistem; kini stok hanya bisa ditambah lewat barang masuk. Akan memakai `stock_movements.reason = adjustment` (sudah tercantum di [data-model.md](data-model.md)). |
+| (masuk Tahap 10) | **Stok opname** | Dikerjakan sebagai Tahap 10 (sesi opname). Koreksi cepat per produk tanpa sesi tetap ditunda. |
 | Tinggi | **Ganti sandi mandiri dan kelola kasir** | Sandi/PIN belum bisa diubah pengguna. Kelola kasir dari aplikasi masuk tahap 7d (halaman Pengguna untuk owner); ganti sandi mandiri tetap ditunda. Lihat "Yang belum ada" di [security.md](security.md#yang-belum-ada-catat-sebelum-dibangun). |
 | Sedang | **Log aktivitas** | Menutup risiko yang diterima di [security.md](security.md): cetak ulang struk, impor produk, transaksi dengan harga yang dipilih sendiri, dan void/ubah harga tidak berjejak. |
 | (masuk Tahap 8) | **Supplier dan PO** | Dikerjakan sebagai Tahap 8. Hutang/pembayaran supplier dan retur ke supplier tetap ditunda. |

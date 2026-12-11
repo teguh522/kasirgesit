@@ -25,6 +25,7 @@ type stockItem struct {
 	Status     string `json:"status"`
 	SoldQty    int64  `json:"sold_qty"`
 	Restock    int64  `json:"restock_qty"`
+	Adjustment int64  `json:"adjustment_qty"`
 }
 
 func (h *Report) Stock(w http.ResponseWriter, r *http.Request) {
@@ -45,12 +46,13 @@ func (h *Report) Stock(w http.ResponseWriter, r *http.Request) {
 	if err := h.DB.Raw(`SELECT p.id AS product_id, p.barcode, p.name, p.category, p.unit, p.stock, p.min_stock, p.cost_price, p.sell_price,
 			GREATEST(p.stock, 0) * p.cost_price AS stock_value,
 			CASE WHEN p.stock <= 0 THEN 'out' WHEN p.stock <= p.min_stock THEN 'low' ELSE 'ok' END AS status,
-			COALESCE(m.sold, 0) AS sold_qty, COALESCE(m.restock, 0) AS restock
+			COALESCE(m.sold, 0) AS sold_qty, COALESCE(m.restock, 0) AS restock, COALESCE(m.adjustment, 0) AS adjustment
 		FROM products p
 		LEFT JOIN (
 			SELECT product_id,
 				SUM(CASE WHEN reason = 'sale' THEN -qty_change ELSE 0 END) AS sold,
-				SUM(CASE WHEN reason = 'restock' THEN qty_change ELSE 0 END) AS restock
+				SUM(CASE WHEN reason = 'restock' THEN qty_change ELSE 0 END) AS restock,
+				SUM(CASE WHEN reason = 'adjustment' THEN qty_change ELSE 0 END) AS adjustment
 			FROM stock_movements WHERE store_id = ? AND created_at >= ? AND created_at < ?
 			GROUP BY product_id
 		) m ON m.product_id = p.id

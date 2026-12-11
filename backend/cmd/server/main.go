@@ -106,6 +106,15 @@ func main() {
 	handle("POST /api/purchase-orders/{id}/close", pos.Close, authed, tenant, admin, purchasing)
 	handle("POST /api/purchase-orders/{id}/cancel", pos.Cancel, authed, tenant, admin, purchasing)
 	handle("GET /api/reports/daily", reportH.Daily, authed, tenant, admin, feature(features.ReportsSales))
+	opnames := &handlers.StockOpnames{DB: db}
+	opname := feature(features.InventoryOpname)
+	handle("GET /api/stock-opnames", opnames.List, authed, tenant, admin, opname)
+	handle("POST /api/stock-opnames", opnames.Create, authed, tenant, admin, opname)
+	handle("GET /api/stock-opnames/{id}", opnames.Get, authed, tenant, admin, opname)
+	handle("PUT /api/stock-opnames/{id}/items", opnames.SaveItems, authed, tenant, admin, opname)
+	handle("DELETE /api/stock-opnames/{id}/items/{product_id}", opnames.DeleteItem, authed, tenant, admin, opname)
+	handle("POST /api/stock-opnames/{id}/complete", opnames.Complete, authed, tenant, admin, opname)
+	handle("POST /api/stock-opnames/{id}/cancel", opnames.Cancel, authed, tenant, admin, opname)
 	handle("GET /api/reports/stock", reportH.Stock, authed, tenant, admin, feature(features.ReportsStock))
 
 	handle("GET /api/users", users.List, authed, tenant, owner)

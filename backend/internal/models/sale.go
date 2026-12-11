@@ -14,8 +14,9 @@ const (
 
 	SaleCompleted = "completed"
 
-	ReasonSale    = "sale"
-	ReasonRestock = "restock"
+	ReasonSale       = "sale"
+	ReasonRestock    = "restock"
+	ReasonAdjustment = "adjustment"
 )
 
 // Sale: transaksi penjualan yang dibuat di perangkat (offline) lalu dikirim ke server.

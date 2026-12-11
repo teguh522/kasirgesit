@@ -11,6 +11,7 @@ import { Products } from "@/pages/Products"
 import { Purchasing } from "@/pages/Purchasing"
 import { Reports } from "@/pages/Reports"
 import { Settings } from "@/pages/Settings"
+import { StockOpname } from "@/pages/StockOpname"
 import { Stores } from "@/pages/Stores"
 import { Users } from "@/pages/Users"
 import { Platform } from "@/pages/Platform"
@@ -19,6 +20,7 @@ function Gate() {
   const { user, session, dbName, isAdmin, has } = useAuth()
   if (!user || !session || !dbName) return <Login />
   const canPurchase = isAdmin && has(FEATURE.purchasing)
+  const canOpname = isAdmin && has(FEATURE.opname)
   const canReport = isAdmin && (has(FEATURE.reportsSales) || has(FEATURE.reportsStock))
   return (
     // key = nama database toko: ganti toko memasang ulang seluruh antarmuka agar semua kueri memakai database baru.
@@ -29,6 +31,7 @@ function Gate() {
           <Route path="produk" element={<Products />} />
           <Route path="laporan" element={canReport ? <Reports /> : <Navigate to="/" replace />} />
           <Route path="pembelian" element={canPurchase ? <Purchasing /> : <Navigate to="/" replace />} />
+          <Route path="opname" element={canOpname ? <StockOpname /> : <Navigate to="/" replace />} />
           <Route path="pengaturan" element={<Settings />} />
           <Route path="toko" element={<Stores />} />
           <Route path="pengguna" element={<Users />} />

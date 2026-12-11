@@ -56,6 +56,11 @@ Semua data dibatasi ke `store_id` (toko aktif) dari token; klien tidak pernah me
 | GET / POST | `/api/purchase-orders` | admin; fitur `purchasing` | Ada (tahap 8) |
 | GET / PUT | `/api/purchase-orders/{id}` | admin; fitur `purchasing` | Ada (tahap 8) |
 | POST | `/api/purchase-orders/{id}/order`, `/receive`, `/close`, `/cancel` | admin; fitur `purchasing` | Ada (tahap 8) |
+| GET / POST | `/api/stock-opnames` | admin; fitur `inventory.opname` | Ada (tahap 10a) |
+| GET | `/api/stock-opnames/{id}` | admin; fitur `inventory.opname` | Ada (tahap 10a) |
+| PUT | `/api/stock-opnames/{id}/items` | admin; fitur `inventory.opname` | Ada (tahap 10a) |
+| DELETE | `/api/stock-opnames/{id}/items/{product_id}` | admin; fitur `inventory.opname` | Ada (tahap 10a) |
+| POST | `/api/stock-opnames/{id}/complete`, `/cancel` | admin; fitur `inventory.opname` | Ada (tahap 10a) |
 | POST | `/api/products/import` | admin; fitur `inventory.import` | Ada (tahap 5b); fitur: Ada (7a) |
 | POST | `/api/auth/switch-store` | login | Ada (dikerjakan bersama 7c) |
 | GET | `/api/stores` | owner | Ada |
@@ -351,12 +356,13 @@ Query: `from=YYYY-MM-DD&to=YYYY-MM-DD` (opsional; bawaan hari ini; aturan valida
   "summary": {"product_count": 120, "total_stock": 3400, "cost_value": 9800000, "sell_value": 13200000, "out_count": 4, "low_count": 9},
   "items": [{"product_id": "uuid", "barcode": "8991234500011", "name": "Indomie Goreng", "category": "Makanan", "unit": "pcs",
              "stock": 3, "min_stock": 5, "cost_price": 3000, "sell_price": 3500, "stock_value": 9000,
-             "status": "low", "sold_qty": 40, "restock_qty": 24}]
+             "status": "low", "sold_qty": 40, "restock_qty": 24, "adjustment_qty": -2}]
 }
 ```
 - Hanya produk **aktif dan belum dihapus**. `status`: `out` bila `stock <= 0`, `low` bila `stock <= min_stock` (dan `min_stock > 0`), selain itu `ok`. Urutan: `out`, `low`, `ok`; di dalam status urut nama.
 - `stock_value` = `max(stock, 0) × cost_price` (nilai persediaan menurut harga beli; stok minus tidak mengurangi nilai). `summary.cost_value` = Σ `stock_value`; `sell_value` = Σ `max(stock,0) × sell_price`; `total_stock` = Σ `max(stock,0)`.
 - `sold_qty` = Σ jumlah keluar `stock_movements` berasalan `sale`; `restock_qty` = Σ jumlah masuk berasalan `restock`, keduanya untuk `created_at` dalam rentang. `created_at` adalah **waktu server menyimpan** pergerakan, jadi penjualan offline dihitung pada hari ia berhasil dikirim, bukan hari transaksi.
+- `adjustment_qty` (tahap 10a) = Σ `qty_change` bertanda berasalan `adjustment` (hasil stok opname) pada rentang; negatif berarti stok sistem dikurangi. Ditampilkan sebagai kolom "Penyesuaian".
 - Seluruh produk dikembalikan (tanpa paginasi; batas praktis ribuan baris sama dengan `GET /api/products`).
 
 ## Supplier dan PO (tahap 8, modul `purchasing`)
@@ -408,3 +414,37 @@ Bentuk: `{"id","name","phone","address","note","active","created_at","updated_at
 - `POST /api/purchase-orders/{id}/close` — hanya `partial`: status `received` meski ada sisa (barang sisa tidak akan datang); `completed_at` terisi. Tidak mengubah stok.
 - `POST /api/purchase-orders/{id}/cancel` — hanya `draft`/`ordered`: status `cancelled`. `409` bila sudah ada barang diterima (gunakan `/close`).
 - Semua aksi mengembalikan detail PO terbaru. Tidak ada kunci idempotensi; perlindungan klik ganda memakai kunci baris dan pemeriksaan status/sisa di atas, ditambah tombol yang dinonaktifkan selama proses di UI.
+
+## Stok opname (tahap 10, modul `inventory.opname`)
+
+**Status: Backend selesai (tahap 10a); UI direncanakan (10b).** Mencocokkan stok fisik dengan stok sistem. Semua endpoint di bagian ini: `owner`/`admin`, lewat `TenantGuard`, dan modul **`inventory.opname`** harus aktif (`403` bila mati). Data per toko (`store_id` dari token). Hanya online; tidak ada sinkron offline. Kode: `backend/internal/handlers/opname.go`.
+
+**Status opname:** `draft` (hitungan bisa ditambah/diubah) → `completed` (stok sudah disesuaikan, terkunci) atau `cancelled` (dibuang, stok tidak berubah). Hanya `draft` yang bisa berpindah; perpindahan dari status lain ditolak `409` ("Status opname sudah berubah. Muat ulang halaman."). **Satu toko hanya boleh punya satu `draft`** pada satu waktu.
+
+**Nomor opname** dibuat server: `OP-YYYYMMDD-NNNN` (tanggal Asia/Jakarta, `NNNN` urut per toko per hari), unik per toko.
+
+**Opname boleh sebagian** (per rak atau kategori): hanya produk yang **dihitung** (ada barisnya) yang disesuaikan; produk lain tidak diubah.
+
+**Bentuk ringkas (daftar):**
+```json
+{"id": "uuid", "number": "OP-20261211-0001", "status": "draft", "note": "Rak minuman",
+ "item_count": 12, "diff_qty": -3, "diff_value": -9000, "short_count": 2, "over_count": 1,
+ "created_at": "...", "completed_at": null}
+```
+`diff_qty` = Σ (`counted_qty − system_qty`) dan `diff_value` = Σ (`counted_qty − system_qty`) × `cost_price`, keduanya bertanda (negatif = barang kurang). `short_count` = jumlah produk yang kurang, `over_count` = yang lebih.
+
+**Bentuk detail** (`GET /{id}`, dan response `POST`/`PUT items`/aksi): ringkas + `created_by` (nama), `completed_by` (nama), dan
+```json
+"items": [{"product_id": "uuid", "barcode": "8991234500011", "name": "Indomie Goreng", "unit": "pcs",
+           "cost_price": 3000, "system_qty": 10, "counted_qty": 8, "diff_qty": -2, "diff_value": -6000, "counted_at": "..."}]
+```
+`name`, `barcode`, `unit`, `cost_price` disalin dari produk saat produk itu dihitung (snapshot). **`system_qty` adalah `products.stock` pada saat produk itu dihitung** (diambil ulang server setiap kali baris disimpan), bukan saat opname diselesaikan.
+
+- `GET /api/stock-opnames?status=` — `status` salah satu status di atas (opsional); 200 opname terbaru (`created_at` menurun). Hanya bentuk ringkas.
+- `POST /api/stock-opnames` → `201`, status `draft`. Body: `note` (opsional, ≤ 200). `409` bila toko sudah punya draf ("Masih ada opname OP-… yang belum selesai. Lanjutkan atau batalkan dulu.").
+- `GET /api/stock-opnames/{id}` — detail; `404` bila tidak ada atau milik toko lain.
+- `PUT /api/stock-opnames/{id}/items` — hanya `draft`. Body: `lines`* (1 sampai 500 baris; tiap baris `product_id`* dan `counted_qty`* bilangan bulat 0..1.000.000; `product_id` tidak boleh kembar dalam satu permintaan). **Upsert** per produk: baris baru dibuat, baris lama diganti (`system_qty` dan snapshot diambil ulang saat itu). Produk harus milik toko ini dan belum dihapus. `409` bila bukan `draft`; `422` isian tidak valid (pesan menyebut produk yang salah); `404` produk tidak ditemukan. Mengembalikan detail terbaru. Maksimum 2000 baris per opname (`422` bila terlampaui).
+- `DELETE /api/stock-opnames/{id}/items/{product_id}` — hanya `draft`; menghapus hitungan satu produk (produk itu tidak lagi disesuaikan). `204`; `404` bila baris tidak ada; `409` bila bukan `draft`.
+- `POST /api/stock-opnames/{id}/complete` — hanya `draft`. Dalam **satu transaksi database** dengan baris opname dikunci (`SELECT ... FOR UPDATE`, sehingga klik ganda hanya menerapkan sekali): untuk tiap baris dengan `delta = counted_qty − system_qty ≠ 0`, `products.stock = stock + delta` (atomik, **bukan** `stock = counted_qty`, agar penjualan yang tersinkron di antara waktu hitung dan waktu selesai tidak hilang), `updated_at` produk naik (pull sinkron membawa stok baru ke perangkat), dan satu baris `stock_movements` (`reason = adjustment`, `qty_change = delta`, `ref_id` = id opname, `note` = nomor opname). Baris dengan `delta = 0` tidak menulis pergerakan. Produk yang sudah dihapus setelah dihitung tetap disesuaikan (soft delete). Status menjadi `completed`, mengisi `completed_by` dan `completed_at`. `422` bila opname belum punya baris ("Belum ada produk yang dihitung."); `409` bila bukan `draft`.
+- `POST /api/stock-opnames/{id}/cancel` — hanya `draft`: status `cancelled`, stok tidak berubah. `409` bila bukan `draft`.
+- Semua aksi mengembalikan detail opname terbaru. Tidak ada kunci idempotensi; perlindungan klik ganda memakai kunci baris dan pemeriksaan status, ditambah tombol yang dinonaktifkan selama proses di UI.

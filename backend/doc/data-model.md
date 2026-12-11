@@ -86,7 +86,7 @@ Bentuk yang sama dipakai untuk transaksi **lokal** di IndexedDB (lihat [offline-
 `id uuid PK`, `sale_id uuid` (FK, hapus berantai), `store_id`, `method` (`cash` | `qris` | `transfer`), `amount bigint` (bagian dari total yang dialokasikan ke metode ini; bukan uang diterima).
 
 ### stock_movements
-`id uuid PK`, `store_id`, `product_id uuid` (index), `qty_change int` (negatif = keluar), `reason` (`sale` | `restock` | `adjustment`), `ref_id uuid` (index; id penjualan bila `reason = sale`; id PO bila `restock` berasal dari penerimaan PO (tahap 8); kosong untuk barang masuk manual), `note` (teks ≤ 200, bawaan kosong; diisi pada `restock`), `created_at`. Kartu stok; **`products.stock` tetap angka utama** (diperbarui bersamaan dengan baris ini dalam satu transaksi database).
+`id uuid PK`, `store_id`, `product_id uuid` (index), `qty_change int` (negatif = keluar), `reason` (`sale` | `restock` | `adjustment`), `ref_id uuid` (index; id penjualan bila `reason = sale`; id PO bila `restock` berasal dari penerimaan PO (tahap 8); id opname bila `reason = adjustment` (tahap 10, `note` = nomor opname); kosong untuk barang masuk manual), `note` (teks ≤ 200, bawaan kosong; diisi pada `restock`), `created_at`. Kartu stok; **`products.stock` tetap angka utama** (diperbarui bersamaan dengan baris ini dalam satu transaksi database).
 
 ## Tabel shift (tahap 5: Ada)
 
@@ -180,3 +180,36 @@ Kode: `backend/internal/models/purchasing.go`. Semua tabel per toko (`store_id`)
 | line_total | bigint | `qty_ordered × unit_cost` |
 
 Penerimaan barang **tidak** punya tabel sendiri: tiap penerimaan menjadi baris `stock_movements` (`reason = restock`, `ref_id` = id PO, `note` memuat nomor PO) sehingga ikut laporan stok ("Masuk") dan kartu stok tanpa jalur baru. (`ref_id` kini juga bisa berisi id PO untuk `restock`.)
+
+## Stok opname (tahap 10a: Ada)
+
+Kode: `backend/internal/models/opname.go`. Semua tabel per toko (`store_id`), tanpa `tenant_id`. Dibuat oleh `AutoMigrate`; tidak ada migrasi data. Aturan lengkap: [api.md](api.md#stok-opname-tahap-10-modul-inventoryopname).
+
+### stock_opnames
+| Kolom | Tipe | Catatan |
+| --- | --- | --- |
+| id | uuid PK | |
+| store_id | uint, index, wajib | unik bersama `number` |
+| number | text, wajib | `OP-YYYYMMDD-NNNN`, unik per toko |
+| status | text, index, wajib | `draft` \| `completed` \| `cancelled` |
+| note | text ≤ 200 | bawaan kosong |
+| created_by | uuid | pengguna yang membuat |
+| completed_by | uuid, null | pengguna yang menyelesaikan |
+| completed_at | timestamptz, null | |
+| created_at, updated_at | timestamptz | |
+
+Satu toko hanya boleh punya **satu** baris `draft` (ditegakkan di handler di dalam transaksi, dengan kunci pada baris toko; bukan indeks database).
+
+### stock_opname_items
+| Kolom | Tipe | Catatan |
+| --- | --- | --- |
+| id | uuid PK | |
+| opname_id | uuid, index, wajib | unik bersama `product_id` (satu produk satu baris per opname) |
+| product_id | uuid, wajib | |
+| barcode, name, unit | text | snapshot dari produk saat dihitung |
+| cost_price | bigint | harga beli saat dihitung (untuk nilai selisih) |
+| system_qty | int | `products.stock` saat produk dihitung (snapshot) |
+| counted_qty | int, wajib | stok fisik, 0..1.000.000 |
+| counted_at | timestamptz | waktu baris terakhir disimpan |
+
+Selisih (`counted_qty − system_qty`) dan nilainya **tidak disimpan**, dihitung saat ditampilkan dan saat `complete`. Penyesuaian yang berlaku tercatat di `stock_movements` (`reason = adjustment`, `ref_id` = id opname), sehingga ikut kartu stok dan kolom "Penyesuaian" pada laporan stok.

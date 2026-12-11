@@ -138,8 +138,8 @@ Segera setelah transaksi disimpan (bila online), saat kembali online, tiap 60 de
 Halaman **Pengaturan** menampilkan kartu "Sinkronisasi": jumlah `pending` dan `failed`, daftar transaksi `failed` (nomor struk + alasan), dan tombol **Coba kirim lagi** (mengembalikan ke `pending`) serta **Kirim sekarang**. MVP **tidak** menyediakan menghapus transaksi `failed` (data penjualan tidak boleh hilang diam-diam); penyebab umumnya data produk/kasir yang tidak dikenal server dan diselesaikan oleh admin.
 
 ### Stok dan konflik
-- **Server adalah sumber kebenaran stok.** Penjualan offline boleh membuat stok **minus** di server; dicatat apa adanya (rapikan lewat barang masuk/opname). Penjualan yang sudah terjadi di toko tidak pernah ditolak karena stok.
-- Admin yang mengubah stok produk saat ada transaksi `pending` di perangkat lain: stok server ditimpa nilai admin, lalu transaksi pending dikurangkan saat tiba. Ini disengaja (admin memegang angka yang dilihatnya; opname resmi: setelah MVP).
+- **Server adalah sumber kebenaran stok.** Penjualan offline boleh membuat stok **minus** di server; dicatat apa adanya (rapikan lewat barang masuk atau [stok opname](#stok-opname-tahap-10)). Penjualan yang sudah terjadi di toko tidak pernah ditolak karena stok.
+- Admin yang mengubah stok produk saat ada transaksi `pending` di perangkat lain: stok server ditimpa nilai admin, lalu transaksi pending dikurangkan saat tiba. Ini disengaja (admin memegang angka yang dilihatnya). Untuk mencocokkan stok fisik secara resmi pakai [stok opname](#stok-opname-tahap-10).
 
 ### Indikator di UI
 Header: badge "N belum terkirim" (`pending`) dan badge "N gagal dikirim" (`failed`, gaya `danger`, dengan ikon). Bukan hanya warna.
@@ -172,6 +172,11 @@ Shift lebih dulu karena server menolak transaksi dengan `shift_id` yang belum di
 
 ## Supplier dan PO (tahap 8)
 Online saja, seperti Laporan dan Barang masuk: tidak ada tabel Dexie baru dan tidak ada outbox. Halaman Pembelian meminta data langsung ke server; offline menampilkan "Pembelian butuh internet". Daftar produk untuk memilih barang di PO diambil dari tabel `products` lokal (hasil pull). Setelah barang diterima, klien memicu sinkronisasi agar stok dan harga beli terbaru ikut tertarik ke perangkat.
+
+## Stok opname (tahap 10)
+Online saja, seperti Pembelian dan Laporan: tidak ada tabel Dexie baru dan tidak ada outbox. Halaman Stok opname meminta data langsung ke server; offline menampilkan "Stok opname butuh internet". Daftar produk untuk dicari/dipindai diambil dari tabel `products` lokal (hasil pull). Setelah opname **selesai**, klien memicu sinkronisasi agar stok baru ikut tertarik ke perangkat.
+
+**Aturan snapshot.** Server menyimpan `system_qty` = stok server **saat produk itu dihitung**, dan saat selesai menerapkan `stock = stock + (counted_qty − system_qty)`. Penjualan yang tiba di server antara waktu hitung dan waktu selesai tidak hilang. **Risiko yang diterima:** penjualan yang terjadi di rak sebelum produk dihitung tetapi **baru tiba di server sesudahnya** (kasir offline) akan mengurangi stok sekali lagi sehingga stok sistem lebih rendah dari fisik. Mitigasi: layar opname memperingatkan bila perangkat ini masih punya transaksi `pending`/`failed` (hitungan yang sama dengan badge "belum terkirim"), dan meminta semua kasir menekan Kirim sekarang sebelum mulai menghitung. Opname tidak mengunci penjualan.
 
 ## Pemisahan data per toko (tahap 7)
 
