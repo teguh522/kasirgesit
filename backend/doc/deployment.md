@@ -56,7 +56,7 @@ sudo certbot --nginx -d DOMAINANDA                                    # terbitka
 sudo certbot renew --dry-run                                          # pastikan perpanjangan otomatis jalan
 ```
 
-Sesudah certbot, **periksa hasilnya**: `sudo nginx -T | less` seharusnya memuat `listen 443 ssl`, jalur sertifikat, dan pengalihan 301 dari port 80. Opsional: tambahkan HSTS di blok 443 (`add_header Strict-Transport-Security "max-age=31536000" always;`) setelah HTTPS terbukti stabil. Header keamanan lain (CSP, X-Frame-Options, dll.) sudah dikirim aplikasi.
+Sesudah certbot, **periksa hasilnya**: `sudo nginx -T | less` seharusnya memuat `listen 443 ssl`, jalur sertifikat, dan pengalihan 301 dari port 80. Batas laju per IP (`limit_req`, tahap 19) dan `server_tokens off` sudah ada di berkas ini; certbot menyalinnya ke blok 443. Tambahkan HSTS di blok 443 (`add_header Strict-Transport-Security "max-age=31536000" always;`) setelah HTTPS terbukti stabil. Header keamanan lain (CSP, X-Frame-Options, dll.) sudah dikirim aplikasi.
 
 Hal penting di konfigurasi itu (jangan dihapus, dan pertahankan bila certbot menyalin blok):
 - `proxy_set_header X-Forwarded-For $remote_addr;` **menimpa** header dari klien. Server (`TRUSTED_PROXY=true`) memakai entri terakhir sebagai IP klien untuk pembatas login; tanpa baris ini klien bisa memalsukannya.
@@ -72,6 +72,7 @@ Hal penting di konfigurasi itu (jangan dihapus, dan pertahankan bila certbot men
 | `JWT_SECRET` | ya | ≥ 32 karakter acak (`openssl rand -hex 32`). Mengganti nilainya mengeluarkan semua pengguna (token lama tidak berlaku) |
 | `PLATFORM_ADMIN_USERNAME` / `PLATFORM_ADMIN_PASSWORD` | disarankan (tahap 7) | platform admin pertama (sandi ≥ 12 karakter); dipakai sekali, saat belum ada platform admin. Bila kosong, server tetap jalan tetapi tanpa platform admin (konsol `/platform` tidak bisa dimasuki; tenant tetap bisa dibuat lewat `cmd/seed-tenant`); bila diisi kurang dari 12 karakter, server menolak start |
 | `ACTIVITY_RETENTION_DAYS` | tidak | masa simpan log aktivitas dalam hari (tahap 18); bawaan 183 (sekitar 6 bulan), `0` = tanpa batas. Catatan lebih tua dihapus otomatis tiap hari |
+| `RATE_USER_BURST` / `RATE_USER_PER_SEC` | tidak | token bucket per pengguna (tahap 19): kapasitas (bawaan 120) dan isi ulang per detik (bawaan 20); `0` = nonaktif. Rincian: [security.md](security.md#pembatas-laju-tahap-19) |
 | `APP_PORT` | tidak | port `app` di `127.0.0.1` host (bawaan 8080); samakan dengan `proxy_pass` nginx |
 
 `DB_DSN`, `CORS_ORIGINS`, `PORT`, dan `TRUSTED_PROXY=true` diatur oleh `docker-compose.prod.yml`; tidak perlu diisi di `.env`.

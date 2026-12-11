@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +19,7 @@ import (
 	"kasirgesit/internal/features"
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/models"
+	"kasirgesit/internal/ratelimit"
 	"kasirgesit/internal/tenancy"
 )
 
@@ -329,4 +332,30 @@ func SecureHeaders(next http.Handler) http.Handler {
 		h.Set("Content-Security-Policy", csp)
 		next.ServeHTTP(w, r)
 	})
+}
+
+// RetryAfter menulis 429 berbahasa Indonesia dengan header Retry-After (detik, minimal 1).
+func RetryAfter(w http.ResponseWriter, wait time.Duration, msg string) {
+	secs := int(math.Ceil(wait.Seconds()))
+	if secs < 1 {
+		secs = 1
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(secs))
+	httpx.Error(w, http.StatusTooManyRequests, msg)
+}
+
+// RateLimitUser membatasi laju per pengguna (klaim sub) dengan token bucket. Pasang SETELAH Auth.
+// Kasir lain di alamat IP yang sama tidak terdampak. limiter nil atau nonaktif = lewati.
+func RateLimitUser(l *ratelimit.Limiter) Func {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if c, ok := FromContext(r.Context()); ok && c.Subject != "" {
+				if ok, wait := l.Take(c.Subject); !ok {
+					RetryAfter(w, wait, "Terlalu banyak permintaan. Tunggu beberapa detik lalu coba lagi.")
+					return
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }

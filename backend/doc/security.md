@@ -21,7 +21,7 @@ Hak akses **ditegakkan di server** (`RequireRole`). Menyembunyikan tombol di UI 
 
 - Login `POST /api/auth/login` dengan **kode usaha** + username + sandi (tahap 7). Sandi admin/owner minimal 8 karakter; PIN kasir minimal 4 karakter.
 - Disimpan bcrypt (`DefaultCost`). Respons login memakai pesan sama untuk "user tidak ada" dan "sandi salah", dan tetap menjalankan bcrypt dummy agar waktu respons seragam.
-- **Batas percobaan:** 5 gagal per menit per `tenant|username|IP` (tahap 7; sebelumnya `username|IP`) → `429`. Penting karena PIN pendek. Disimpan di memori proses (hilang saat restart; belum cocok untuk banyak instance). IP dari `RemoteAddr` saja, **bukan** `X-Forwarded-For` (bisa dipalsukan). Bila nanti di belakang reverse proxy, ubah dengan sengaja dan catat di sini.
+- **Batas percobaan:** 5 gagal per menit per `tenant|username|IP` (tahap 7; sebelumnya `username|IP`) → `429`. Penting karena PIN pendek. Disimpan di memori proses (hilang saat restart; belum cocok untuk banyak instance). Dilengkapi bucket per akun dan per pengguna: lihat [Pembatas laju (tahap 19)](#pembatas-laju-tahap-19). IP dari `RemoteAddr` saja, **bukan** `X-Forwarded-For` (bisa dipalsukan). Bila nanti di belakang reverse proxy, ubah dengan sengaja dan catat di sini.
 - JWT HS256, berlaku 8 jam (satu shift; sebelumnya 12 jam; berlaku juga untuk token konsol platform), klaim: `sub` (user id), `tid` (tenant id, tahap 7), `sid` (store id aktif), `role`, `aud` (`tenant` atau `platform`, tahap 7). Hanya HS256 yang diterima (`WithValidMethods`), token `alg:none` ditolak.
 - `JWT_SECRET` wajib minimal 32 karakter; server tidak mau start bila kurang. Nilai dibaca dari environment atau `backend/.env` (environment menang). `.env` ada di `.gitignore`; jangan di-commit dan jangan ditempel ke tiket/chat.
 - Sebelum tahap 7: admin pertama dibuat dari `ADMIN_PASSWORD` hanya bila belum ada admin. **Sejak tahap 7** seed ini dihapus: database kosong hanya membuat platform admin dari `PLATFORM_ADMIN_USERNAME`/`PLATFORM_ADMIN_PASSWORD` (bila belum ada); tenant dan owner pertama dibuat lewat konsol platform. Setelah platform admin ada, variabel ini diabaikan.
@@ -129,6 +129,22 @@ Produksi wajib HTTPS (sertifikat dan blok TLS ditulis `certbot --nginx` di serve
 - Best-effort: kegagalan menulis log tidak menggagalkan tindakan. Tabel diubah langsung di database oleh orang yang punya akses server tetap mungkin; log ini mencegah penyalahgunaan oleh staf aplikasi, bukan oleh operator server.
 - **Tahap 17 menambah:** login berhasil (`auth.login`, dengan alamat IP) dan penguncian akun (`auth.login_locked`, sekali saat kegagalan ke-5; kegagalan biasa **tidak** dicatat agar tabel tidak dibanjiri penebak sandi), serta cetak ulang struk dari perangkat (`receipt.reprint`). Alamat IP hanya terbaca oleh owner dan ikut aturan `TRUSTED_PROXY`.
 - **Belum tercakup:** transaksi penjualan dengan harga pilihan sendiri (sudah terlihat di data transaksi: `synced_by`, `device_id`), kegagalan login biasa, dan pembatalan transaksi (belum ada fiturnya; retur tercatat).
+
+## Pembatas laju (tahap 19)
+Tujuan: satu pelaku yang dibatasi tidak membawa serta pengguna lain yang kebetulan berbagi alamat IP (wifi toko, NAT operator seluler). Karena itu bucket dikunci pada identitas yang lebih sempit daripada IP, dan batas per IP hanya jaring pengaman longgar. Semua memakai **token bucket** (kapasitas = burst, isi ulang tetap per detik).
+
+| Lapis | Kunci | Perilaku |
+| --- | --- | --- |
+| Pengguna terautentikasi (semua `/api/*` bertoken tenant) | `sub` token (ID pengguna) | Kapasitas `RATE_USER_BURST` (bawaan 120), isi ulang `RATE_USER_PER_SEC` (bawaan 20/dtk). Habis: `429` + `Retry-After`. Kasir lain di IP yang sama tidak terdampak. `0` pada salah satu = nonaktif. |
+| Login (`/api/auth/login`, `/api/platform/auth/login`) | `tenant\|username` (platform: `platform\|username`) | Bucket kegagalan: kapasitas 20, isi ulang 1 per 10 dtk. Hanya **kegagalan** yang memakai token. Habis: `429` + `Retry-After` (dihitung dari sisa waktu isi ulang). Melawan penyerang yang berganti-ganti IP. Pembatas lama `tenant\|username\|IP` (5 gagal/menit) tetap berlaku. |
+| Per IP (nginx) | `$binary_remote_addr` | `/api/auth/` dan `/api/platform/auth/`: 60 permintaan/menit, burst 30. `/api/` lainnya: 20/dtk, burst 300. Hanya menangkap banjir yang jelas tidak wajar; wifi toko berisi banyak kasir tidak boleh tersentuh. Respons `429`. |
+
+Aturan dan risiko yang diterima:
+- **Bucket login tidak mengunci akun, hanya melambatkan.** Risiko tersisa: orang luar yang terus menebak bisa menghabiskan bucket `tenant|username` korban sehingga login korban ikut tertolak sementara. Mitigasi: **IP yang pernah berhasil masuk ke akun itu dalam 30 hari terakhir dikecualikan** dari bucket akun (tetap kena pembatas `tenant|username|IP`), sehingga pemilik dari tokonya sendiri tidak terkunci oleh penyerang dari luar. Daftar IP dikenal disimpan di memori (maks 50.000 entri, yang tertua dibuang); hilang saat restart, dan setelah itu pemilik hanya menunggu isi ulang bucket.
+- Semua bucket di memori proses: hilang saat restart dan belum cocok untuk banyak instance (sama seperti pembatas login lama). Entri bucket yang sudah penuh kembali dibersihkan berkala sehingga memori tidak tumbuh tanpa batas (memperbaiki kelemahan peta pembatas login yang hanya dibersihkan saat kunci sama diakses lagi).
+- Bucket pengguna dihitung setelah token terverifikasi, sebelum `TenantGuard`; permintaan tanpa token hanya dibatasi nginx.
+- Log server tidak lagi memuat nilai parameter SQL (`ParameterizedQueries`) dan tidak mencatat "record not found" sebagai galat, agar username, barcode, dan data pelanggan tidak bocor ke log.
+- nginx: `server_tokens off` (versi tidak diumumkan). HSTS ditambahkan di blok 443 setelah certbot (lihat [deployment.md](deployment.md#nginx-dan-https)).
 
 ## Yang belum ada (catat sebelum dibangun)
 

@@ -19,6 +19,9 @@ type Config struct {
 	TrustProxy bool
 	// ActivityRetentionDays: masa simpan log aktivitas (tahap 18). 0 = tanpa batas.
 	ActivityRetentionDays int
+	// RateUserBurst/RateUserPerSec: token bucket per pengguna (tahap 19). 0 pada salah satunya = nonaktif.
+	RateUserBurst  int
+	RateUserPerSec float64
 }
 
 func Load() (*Config, error) {
@@ -40,6 +43,15 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("ACTIVITY_RETENTION_DAYS harus bilangan bulat 0 atau lebih (0 = tanpa batas), bukan %q", os.Getenv("ACTIVITY_RETENTION_DAYS"))
 	}
 	c.ActivityRetentionDays = days
+	burst, err := strconv.Atoi(env("RATE_USER_BURST", "120"))
+	if err != nil || burst < 0 {
+		return nil, fmt.Errorf("RATE_USER_BURST harus bilangan bulat 0 atau lebih (0 = nonaktif), bukan %q", os.Getenv("RATE_USER_BURST"))
+	}
+	perSec, err := strconv.ParseFloat(env("RATE_USER_PER_SEC", "20"), 64)
+	if err != nil || perSec < 0 {
+		return nil, fmt.Errorf("RATE_USER_PER_SEC harus angka 0 atau lebih (0 = nonaktif), bukan %q", os.Getenv("RATE_USER_PER_SEC"))
+	}
+	c.RateUserBurst, c.RateUserPerSec = burst, perSec
 	if len(c.JWTSecret) < 32 {
 		return nil, fmt.Errorf("JWT_SECRET wajib diisi minimal 32 karakter")
 	}

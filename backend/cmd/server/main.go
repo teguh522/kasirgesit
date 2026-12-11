@@ -18,6 +18,7 @@ import (
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/middleware"
 	"kasirgesit/internal/models"
+	"kasirgesit/internal/ratelimit"
 	"kasirgesit/internal/web"
 )
 
@@ -56,7 +57,10 @@ func main() {
 	auth.OnRevoke = guard.Invalidate
 	users.OnRevoke = guard.Invalidate
 	platformAuth := middleware.PlatformAuth([]byte(cfg.JWTSecret), db)
-	authed := middleware.Auth([]byte(cfg.JWTSecret))
+	authBase := middleware.Auth([]byte(cfg.JWTSecret))
+	userLimit := middleware.RateLimitUser(ratelimit.New(cfg.RateUserBurst, cfg.RateUserPerSec))
+	// authed = Auth lalu batas laju per pengguna (tahap 19).
+	authed := func(next http.Handler) http.Handler { return authBase(userLimit(next)) }
 	tenant := guard.Middleware
 	owner := middleware.RequireRole(models.RoleOwner)
 	admin := middleware.RequireRole(models.RoleOwner, models.RoleAdmin)

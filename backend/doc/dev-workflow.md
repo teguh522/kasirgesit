@@ -62,6 +62,7 @@ Variabel lingkungan backend ([.env.example](../.env.example)):
 | `PLATFORM_ADMIN_USERNAME` / `PLATFORM_ADMIN_PASSWORD` | platform admin pertama (tahap 7); sandi ≥ 12 karakter, kosong = tidak dibuat | `platform` / (kosong) |
 | `CORS_ORIGINS` | origin yang diizinkan, dipisah koma | `http://localhost:5173` |
 | `ACTIVITY_RETENTION_DAYS` | masa simpan log aktivitas dalam hari (tahap 18); `0` = tanpa batas | `183` |
+| `RATE_USER_BURST` / `RATE_USER_PER_SEC` | token bucket per pengguna (tahap 19): kapasitas dan isi ulang per detik; `0` pada salah satunya = nonaktif | `120` / `20` |
 
 Tambahan untuk produksi: `TRUSTED_PROXY` (`true` = percaya `X-Forwarded-For` dari proxy; bawaan `false`). Variabel produksi lainnya ada di [deployment.md](deployment.md).
 

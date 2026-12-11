@@ -16,6 +16,7 @@ import (
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/middleware"
 	"kasirgesit/internal/models"
+	"kasirgesit/internal/ratelimit"
 	"kasirgesit/internal/tenancy"
 )
 
@@ -27,10 +28,11 @@ type Platform struct {
 	// OnChange dipanggil setelah status/fitur tenant berubah (mengosongkan cache TenantGuard).
 	OnChange func()
 	limiter  *loginLimiter
+	guard    *ratelimit.LoginGuard
 }
 
 func NewPlatform(db *gorm.DB, secret []byte) *Platform {
-	return &Platform{DB: db, Secret: secret, limiter: newLoginLimiter(5, time.Minute)}
+	return &Platform{DB: db, Secret: secret, limiter: newLoginLimiter(5, time.Minute), guard: ratelimit.NewLoginGuard()}
 }
 
 func (p *Platform) changed() {
@@ -50,9 +52,15 @@ func (p *Platform) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Username = strings.ToLower(strings.TrimSpace(req.Username))
-	key := "platform|" + req.Username + "|" + clientIP(r, p.TrustProxy)
+	ip := clientIP(r, p.TrustProxy)
+	account := "platform|" + req.Username
+	key := account + "|" + ip
 	if !p.limiter.allow(key) {
 		httpx.Error(w, http.StatusTooManyRequests, "Terlalu banyak percobaan masuk. Tunggu 1 menit lalu coba lagi.")
+		return
+	}
+	if blocked, wait := p.guard.Blocked(account, ip); blocked {
+		middleware.RetryAfter(w, wait, "Terlalu banyak percobaan masuk ke akun ini. Tunggu sebentar lalu coba lagi.")
 		return
 	}
 	var u models.PlatformUser
@@ -63,10 +71,12 @@ func (p *Platform) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	if bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) != nil || uerr != nil {
 		p.limiter.fail(key)
+		p.guard.Fail(account)
 		httpx.Error(w, http.StatusUnauthorized, "Nama pengguna atau kata sandi salah. Periksa lalu coba masuk lagi.")
 		return
 	}
 	p.limiter.reset(key)
+	p.guard.Success(account, ip)
 	claims := middleware.Claims{
 		Role: "platform",
 		RegisteredClaims: jwt.RegisteredClaims{

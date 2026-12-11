@@ -146,6 +146,13 @@ Keputusan pengguna: pemangkasan **otomatis**, masa simpan **6 bulan** (183 hari)
 - **18b Frontend** (Selesai, 2026-12-12): keterangan masa simpan dan tombol "Unduh CSV" di halaman Log aktivitas.
 - Di luar tahap 18 (ditunda): masa simpan berbeda per usaha, ekspor terjadwal otomatis, tombol hapus manual (sengaja tidak ada).
 
+## Tahap 19 — Pembatas laju dan pengerasan produksi (Selesai)
+Hasil tinjauan OWASP sebelum produksi. Rancangan: [security.md](security.md#pembatas-laju-tahap-19), [api.md](api.md), [deployment.md](deployment.md).
+
+- **19a Backend** (Selesai, 2026-12-12): token bucket (`internal/ratelimit`), middleware per pengguna, bucket per akun di login (dengan IP dikenal), pembersihan berkala peta pembatas lama, logger GORM tanpa nilai parameter, env `RATE_USER_BURST`/`RATE_USER_PER_SEC`, tes.
+- **19b nginx** (Selesai, 2026-12-12; sintaks lulus `nginx -t`, belum diuji di server nyata): `limit_req` per IP, `server_tokens off`, header proxy dipindah ke tingkat `server`.
+- Di luar tahap 19 (ditunda): kebijakan sandi lebih panjang (admin 12, PIN 6), pembatas terbagi untuk banyak instance (Redis).
+
 ## Sebelum dipakai di toko (belum terverifikasi)
 Bukan fitur baru; semuanya belum pernah dicoba di lingkungan nyata. Centang di sini setelah dicoba dan catat hasilnya.
 - [ ] **Pemindai barcode USB**: scan di layar Kasir dan Produk, termasuk barcode yang tidak ditemukan.

@@ -32,6 +32,8 @@ services:
       PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:-}
       CORS_ORIGINS: https://${DOMAIN:?Isi DOMAIN di .env}
       ACTIVITY_RETENTION_DAYS: ${ACTIVITY_RETENTION_DAYS:-183} # masa simpan log aktivitas (hari); 0 = tanpa batas
+      RATE_USER_BURST: ${RATE_USER_BURST:-120}      # token bucket per pengguna: kapasitas; 0 = nonaktif
+      RATE_USER_PER_SEC: ${RATE_USER_PER_SEC:-20}   # isi ulang per detik
       TRUSTED_PROXY: "true" # percaya X-Forwarded-For dari nginx; JANGAN buka port app ke luar 127.0.0.1
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"

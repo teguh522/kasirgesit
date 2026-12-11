@@ -2,6 +2,12 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-12 — Tahap 19: Pembatas laju dan pengerasan produksi (Selesai)
+- Token bucket per pengguna (kunci `sub` token) untuk semua API terautentikasi, bucket kegagalan per `tenant|username` di login (IP yang pernah berhasil dikecualikan agar akun tidak bisa dikunci orang luar), `limit_req` per IP di nginx sebagai jaring pengaman longgar, `server_tokens off`, logger GORM tanpa nilai parameter, pembersihan berkala peta pembatas login. Env baru `RATE_USER_BURST` dan `RATE_USER_PER_SEC`. Jawaban `429` dari aplikasi memuat `Retry-After`. Tanpa perubahan skema.
+- Dokumen diubah: security.md, api.md, deployment.md, dev-workflow.md, roadmap.md, README.md.
+- Diuji: `go vet`, `go test -p 1 ./...` (tes baru: token bucket isi ulang/sapuan/nonaktif, `Known`, `LoginGuard`; dua kasir satu IP tidak saling memblokir; penyerang berganti 20 IP memicu `429` + `Retry-After` sementara pemilik dari IP yang dikenal tetap bisa masuk dan akun lain tidak terdampak; konfigurasi env), `go build`, dan `nginx -t` pada konfigurasi baru (di Docker). **Belum diuji:** perilaku `limit_req` di server nyata dan beban banyak kasir di satu wifi.
+- Dampak: pasang ulang `deploy/nginx.conf` di server (`nginx -t` lalu reload); batas per pengguna 120 burst dan 20/dtk cukup longgar untuk sinkron normal.
+
 ### 2026-12-12 — Tahap 18: Pemangkasan dan ekspor log aktivitas (Selesai)
 - Server menghapus otomatis `activity_logs` lebih tua dari 6 bulan (env baru `ACTIVITY_RETENTION_DAYS`, bawaan 183, `0` = tanpa batas; tugas harian, bertahap). Endpoint baru `GET /api/activity-logs/export` (CSV, owner, maks 20.000 baris; unduhan dicatat sebagai `activity.export`); daftar log memuat `retention_days`. Tombol "Unduh CSV" dan keterangan masa simpan di halaman Log aktivitas. Tanpa perubahan skema.
 - Keputusan pengguna: otomatis (bukan tombol hapus manual), 6 bulan. Dampak: catatan lebih tua dari 6 bulan hilang pada penjalanan pertama setelah rilis; unduh CSV lebih dulu bila perlu arsip.

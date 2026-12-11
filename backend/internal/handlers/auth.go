@@ -15,6 +15,7 @@ import (
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/middleware"
 	"kasirgesit/internal/models"
+	"kasirgesit/internal/ratelimit"
 	"kasirgesit/internal/tenancy"
 )
 
@@ -27,6 +28,7 @@ type Auth struct {
 	DB      *gorm.DB
 	Secret  []byte
 	limiter *loginLimiter
+	guard   *ratelimit.LoginGuard // bucket kegagalan per akun (tahap 19)
 	// TrustProxy: ambil alamat klien dari X-Forwarded-For (hanya di belakang proxy tepercaya).
 	TrustProxy bool
 	// OnRevoke dipanggil setelah versi sesi pengguna naik (mengosongkan cache TenantGuard).
@@ -50,7 +52,7 @@ func revokeSessions(db *gorm.DB, userID string, onRevoke func()) (int, error) {
 }
 
 func NewAuth(db *gorm.DB, secret []byte) *Auth {
-	return &Auth{DB: db, Secret: secret, limiter: newLoginLimiter(5, time.Minute)}
+	return &Auth{DB: db, Secret: secret, limiter: newLoginLimiter(5, time.Minute), guard: ratelimit.NewLoginGuard()}
 }
 
 type loginRequest struct {
@@ -122,9 +124,15 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "Isi kode usaha Anda.")
 		return
 	}
-	key := req.TenantCode + "|" + req.Username + "|" + clientIP(r, a.TrustProxy)
+	ip := clientIP(r, a.TrustProxy)
+	account := req.TenantCode + "|" + req.Username
+	key := account + "|" + ip
 	if !a.limiter.allow(key) {
 		httpx.Error(w, http.StatusTooManyRequests, "Terlalu banyak percobaan masuk. Tunggu 1 menit lalu coba lagi.")
+		return
+	}
+	if blocked, wait := a.guard.Blocked(account, ip); blocked {
+		middleware.RetryAfter(w, wait, "Terlalu banyak percobaan masuk ke akun ini. Tunggu sebentar lalu coba lagi.")
 		return
 	}
 
@@ -142,6 +150,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	if bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) != nil || uerr != nil {
 		a.limiter.fail(key)
+		a.guard.Fail(account)
 		// Hanya kegagalan yang mengunci akun (ke-5) dicatat, dan hanya bila pengguna dikenal.
 		if uerr == nil && !a.limiter.allow(key) {
 			audit.RecordAs(a.DB, audit.Actor{TenantID: u.TenantID, UserID: u.ID, Role: u.Role}, audit.Entry{
@@ -153,6 +162,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.limiter.reset(key)
+	a.guard.Success(account, ip)
 
 	if t.Status != models.TenantActive {
 		httpx.Error(w, http.StatusForbidden, "Akun usaha Anda ditangguhkan. Hubungi Kasirgesit.")
@@ -388,6 +398,7 @@ type loginLimiter struct {
 	max    int
 	window time.Duration
 	fails  map[string][]time.Time
+	swept  time.Time
 }
 
 func newLoginLimiter(max int, window time.Duration) *loginLimiter {
@@ -419,6 +430,13 @@ func (l *loginLimiter) allow(key string) bool {
 func (l *loginLimiter) fail(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	// Sapu berkala kunci kedaluwarsa agar peta tidak tumbuh tanpa batas (tahap 19).
+	if now := time.Now(); now.Sub(l.swept) >= l.window {
+		l.swept = now
+		for k := range l.fails {
+			l.recent(k)
+		}
+	}
 	l.fails[key] = append(l.recent(key), time.Now())
 }
 

@@ -2,17 +2,28 @@ package database
 
 import (
 	"log"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	"kasirgesit/internal/config"
 	"kasirgesit/internal/models"
 )
 
 func Connect(cfg *config.Config) (*gorm.DB, error) {
-	db, err := gorm.Open(postgres.Open(cfg.DatabaseDSN), &gorm.Config{TranslateError: true})
+	db, err := gorm.Open(postgres.Open(cfg.DatabaseDSN), &gorm.Config{
+		TranslateError: true,
+		// Tanpa nilai parameter dan tanpa "record not found" di log (tahap 19): username, barcode, dll. tidak bocor.
+		Logger: logger.New(log.Default(), logger.Config{
+			SlowThreshold:             500 * time.Millisecond,
+			LogLevel:                  logger.Warn,
+			IgnoreRecordNotFoundError: true,
+			ParameterizedQueries:      true,
+		}),
+	})
 	if err != nil {
 		return nil, err
 	}

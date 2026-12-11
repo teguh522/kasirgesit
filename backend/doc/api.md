@@ -23,7 +23,7 @@ Kode sumber: [backend/cmd/server/main.go](../cmd/server/main.go) (routing), [bac
 | 404 | Data tidak ada (atau milik toko lain) |
 | 409 | Duplikat (barcode/username) atau aturan bisnis (admin terakhir) |
 | 422 | Validasi isian gagal |
-| 429 | Terlalu banyak percobaan login |
+| 429 | Terlalu banyak percobaan login, atau bucket laju habis (tahap 19: per pengguna, per akun saat login, dan per IP di nginx). Jawaban dari aplikasi memuat header `Retry-After` (detik); pesan: "Terlalu banyak permintaan. Tunggu beberapa detik lalu coba lagi." |
 | 500 | Gangguan server |
 
 Body dibatasi 1 MiB dan **menolak field yang tidak dikenal** (`DisallowUnknownFields`).
