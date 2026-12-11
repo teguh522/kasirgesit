@@ -104,6 +104,12 @@ Produksi wajib HTTPS (sertifikat dan blok TLS ditulis `certbot --nginx` di serve
 - Opname **mengubah stok langsung** tanpa bukti fisik: admin bisa menaikkan stok dengan menghitung angka fiktif. Risiko yang diterima di MVP (sama dengan Barang masuk dan PO); belum ada log aktivitas, tetapi opname menyimpan `created_by`, `completed_by`, `completed_at`, dan tiap penyesuaian tercatat di `stock_movements` (`reason = adjustment`, `ref_id` = opname, `note` = nomor), sehingga bisa ditelusuri. Opname yang sudah `completed` tidak bisa diubah atau dibatalkan.
 - Perlindungan klik ganda: baris opname dikunci saat `complete` dan hanya `draft` yang diproses, sehingga penyesuaian tidak diterapkan dua kali.
 
+## Retur penjualan (tahap 11)
+- Hanya `owner`/`admin` dengan modul `sales.returns` aktif (`403` bila mati); kasir tidak melihat menunya dan tidak bisa memanggil endpoint. Semua query difilter `store_id` dari token; `sale_id`, `sale_item_id`, dan `shift_id` dari klien selalu diperiksa milik toko ini.
+- **Nilai retur dihitung server** dari baris struk (harga, diskon, jumlah); klien hanya mengirim barang, jumlah, dan penanda masuk-stok. Jumlah dibatasi sisa yang belum diretur sehingga total retur tidak pernah melebihi total struk.
+- Perlindungan klik ganda dan kirim ulang: `id` retur dibuat klien dan idempoten, baris struk dikunci saat retur, dan jumlah dibatasi sisa.
+- Risiko yang diterima di MVP: admin bisa meretur struk fiktif atau menandai barang "masuk stok" tanpa pemeriksaan fisik (menaikkan stok dan mengurangi omzet). Belum ada log aktivitas, tetapi setiap retur menyimpan `created_by`, `created_at`, struk asal, alasan, dan menulis kartu stok (`reason = return`, `ref_id` = retur), sehingga bisa ditelusuri.
+
 ## Yang belum ada (catat sebelum dibangun)
 
 - Pencabutan token/sesi dari server (token berlaku sampai kedaluwarsa).

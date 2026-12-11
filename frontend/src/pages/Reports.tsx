@@ -202,13 +202,20 @@ export function Reports() {
               <Stat label="Laba kotor" value={formatRupiah(data.gross_profit)} />
               <Stat label="Diskon" value={formatRupiah(data.discount)} />
             </div>
+            {data.returns_count > 0 && (
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <Stat label={`Retur (${data.returns_count})`} value={formatRupiah(data.returns_total)} />
+                <Stat label="Omzet bersih" value={formatRupiah(data.net_total)} />
+                <Stat label="Laba bersih" value={formatRupiah(data.net_profit)} />
+              </div>
+            )}
 
             {data.sales_count === 0 && <p className="text-muted-foreground">Belum ada transaksi pada {multi ? "rentang" : "tanggal"} ini.</p>}
 
             {multi && data.daily.length > 1 && (
               <Section title="Per hari">
                 <table className="w-full text-[15px]">
-                  <thead><tr><th className={th}>Tanggal</th><th className={`${th} text-right`}>Transaksi</th><th className={`${th} text-right`}>Omzet</th><th className={`${th} text-right`}>Laba kotor</th></tr></thead>
+                  <thead><tr><th className={th}>Tanggal</th><th className={`${th} text-right`}>Transaksi</th><th className={`${th} text-right`}>Omzet</th><th className={`${th} text-right`}>Laba kotor</th><th className={`${th} text-right`}>Retur</th></tr></thead>
                   <tbody>
                     {data.daily.map((d) => (
                       <tr key={d.date} className="border-t">
@@ -216,6 +223,7 @@ export function Reports() {
                         <td className={num}>{d.sales_count}</td>
                         <td className={num}>{formatRupiah(d.total)}</td>
                         <td className={num}>{formatRupiah(d.gross_profit)}</td>
+                        <td className={num}>{formatRupiah(d.returns_total)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -256,6 +264,23 @@ export function Reports() {
               </div>
             )}
 
+            {data.returns_by_payment.length > 0 && (
+              <Section title="Retur per metode bayar">
+                <table className="w-full text-[15px]">
+                  <thead><tr><th className={th}>Metode</th><th className={`${th} text-right`}>Retur</th><th className={`${th} text-right`}>Jumlah dikembalikan</th></tr></thead>
+                  <tbody>
+                    {data.returns_by_payment.map((p) => (
+                      <tr key={p.method} className="border-t">
+                        <td className="py-2 pr-4">{METHOD_LABEL[p.method] ?? p.method}</td>
+                        <td className={num}>{p.count}</td>
+                        <td className={num}>{formatRupiah(p.amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Section>
+            )}
+
             {data.top_products.length > 0 && (
               <Section title="Produk terlaris">
                 <table className="w-full text-[15px]">
@@ -284,6 +309,7 @@ export function Reports() {
                       <th className={th}>Jam</th>
                       <th className={`${th} text-right`}>Modal</th>
                       <th className={`${th} text-right`}>Seharusnya</th>
+                      <th className={`${th} text-right`}>Retur tunai</th>
                       <th className={`${th} text-right`}>Uang fisik</th>
                       <th className={th}>Selisih</th>
                     </tr>
@@ -298,6 +324,7 @@ export function Reports() {
                         <td className="py-2 pr-4 whitespace-nowrap">{time(s.opened_at)} – {s.closed_at ? time(s.closed_at) : "…"}</td>
                         <td className={num}>{formatRupiah(s.opening_cash)}</td>
                         <td className={num}>{s.expected_cash === null ? "-" : formatRupiah(s.expected_cash)}</td>
+                        <td className={num}>{s.cash_refunds > 0 ? formatRupiah(s.cash_refunds) : "-"}</td>
                         <td className={num}>{s.counted_cash === null ? "-" : formatRupiah(s.counted_cash)}</td>
                         <td className="py-2 pl-4">
                           {s.difference === null ? (
@@ -343,6 +370,13 @@ function ReportPrint({ data, storeName, address }: { data: DailyReport; storeNam
           <tr><td>Diskon</td><td className="r">{formatRupiah(data.discount)}</td></tr>
           <tr><td>Harga pokok</td><td className="r">{formatRupiah(data.cost)}</td></tr>
           <tr><td><b>Laba kotor</b></td><td className="r"><b>{formatRupiah(data.gross_profit)}</b></td></tr>
+          {data.returns_count > 0 && (
+            <>
+              <tr><td>Retur ({data.returns_count})</td><td className="r">{formatRupiah(data.returns_total)}</td></tr>
+              <tr><td>Omzet bersih</td><td className="r">{formatRupiah(data.net_total)}</td></tr>
+              <tr><td><b>Laba bersih</b></td><td className="r"><b>{formatRupiah(data.net_profit)}</b></td></tr>
+            </>
+          )}
         </tbody>
       </table>
 
@@ -350,10 +384,10 @@ function ReportPrint({ data, storeName, address }: { data: DailyReport; storeNam
         <>
           <h3>Per hari</h3>
           <table>
-            <thead><tr><th>Tanggal</th><th className="r">Transaksi</th><th className="r">Omzet</th><th className="r">Laba kotor</th></tr></thead>
+            <thead><tr><th>Tanggal</th><th className="r">Transaksi</th><th className="r">Omzet</th><th className="r">Laba kotor</th><th className="r">Retur</th></tr></thead>
             <tbody>
               {data.daily.map((d) => (
-                <tr key={d.date}><td>{longDate(d.date)}</td><td className="r">{d.sales_count}</td><td className="r">{formatRupiah(d.total)}</td><td className="r">{formatRupiah(d.gross_profit)}</td></tr>
+                <tr key={d.date}><td>{longDate(d.date)}</td><td className="r">{d.sales_count}</td><td className="r">{formatRupiah(d.total)}</td><td className="r">{formatRupiah(d.gross_profit)}</td><td className="r">{formatRupiah(d.returns_total)}</td></tr>
               ))}
             </tbody>
           </table>
@@ -402,12 +436,26 @@ function ReportPrint({ data, storeName, address }: { data: DailyReport; storeNam
         </>
       )}
 
+      {data.returns_by_payment.length > 0 && (
+        <>
+          <h3>Retur per metode bayar</h3>
+          <table>
+            <thead><tr><th>Metode</th><th className="r">Retur</th><th className="r">Jumlah dikembalikan</th></tr></thead>
+            <tbody>
+              {data.returns_by_payment.map((p) => (
+                <tr key={p.method}><td>{METHOD_LABEL[p.method] ?? p.method}</td><td className="r">{p.count}</td><td className="r">{formatRupiah(p.amount)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+
       {data.shifts.length > 0 && (
         <>
           <h3>Shift</h3>
           <table>
             <thead>
-              <tr><th>Tanggal</th><th>Kasir</th><th>Jam</th><th className="r">Modal</th><th className="r">Seharusnya</th><th className="r">Uang fisik</th><th>Selisih</th></tr>
+              <tr><th>Tanggal</th><th>Kasir</th><th>Jam</th><th className="r">Modal</th><th className="r">Seharusnya</th><th className="r">Retur tunai</th><th className="r">Uang fisik</th><th>Selisih</th></tr>
             </thead>
             <tbody>
               {data.shifts.map((s) => (
@@ -417,6 +465,7 @@ function ReportPrint({ data, storeName, address }: { data: DailyReport; storeNam
                   <td>{time(s.opened_at)} – {s.closed_at ? time(s.closed_at) : "..."}</td>
                   <td className="r">{formatRupiah(s.opening_cash)}</td>
                   <td className="r">{s.expected_cash === null ? "-" : formatRupiah(s.expected_cash)}</td>
+                  <td className="r">{s.cash_refunds > 0 ? formatRupiah(s.cash_refunds) : "-"}</td>
                   <td className="r">{s.counted_cash === null ? "-" : formatRupiah(s.counted_cash)}</td>
                   <td>{s.difference === null ? "Masih terbuka" : s.difference === 0 ? "Pas" : differenceLabel(s.difference)}</td>
                 </tr>

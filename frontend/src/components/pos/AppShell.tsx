@@ -1,6 +1,6 @@
 import { NavLink, Outlet } from "react-router-dom"
 import { useLiveQuery } from "dexie-react-hooks"
-import { BarChart3, CircleAlert, ClipboardCheck, Clock, LogOut, Moon, Package, RefreshCw, Settings, ShoppingCart, Sun, Truck } from "lucide-react"
+import { BarChart3, CircleAlert, ClipboardCheck, Clock, LogOut, Moon, Package, RefreshCw, Settings, ShoppingCart, Sun, Truck, Undo2 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -20,6 +20,7 @@ const NAV: NavEntry[] = [
   { to: "/", label: "Kasir", icon: ShoppingCart, end: true },
   { to: "/produk", label: "Produk", icon: Package },
   { to: "/pembelian", label: "Pembelian", icon: Truck, show: (c) => c.isAdmin && c.has(FEATURE.purchasing) },
+  { to: "/retur", label: "Retur", icon: Undo2, show: (c) => c.isAdmin && c.has(FEATURE.returns) },
   { to: "/opname", label: "Opname", icon: ClipboardCheck, show: (c) => c.isAdmin && c.has(FEATURE.opname) },
   { to: "/laporan", label: "Laporan", icon: BarChart3, show: (c) => c.isAdmin && (c.has(FEATURE.reportsSales) || c.has(FEATURE.reportsStock)) },
   { to: "/pengaturan", label: "Pengaturan", icon: Settings },

@@ -28,6 +28,7 @@ describe("hasFeature", () => {
       reportsStock: "reports.stock",
       purchasing: "purchasing",
       opname: "inventory.opname",
+      returns: "sales.returns",
     })
   })
 })

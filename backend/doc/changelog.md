@@ -2,6 +2,12 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-11 — Tahap 11: Retur penjualan (Selesai)
+- Modul baru `sales.returns` (per toko, online saja, admin/owner): retur **per barang** dari struk yang sudah di server, boleh sebagian dan berkali-kali; struk asal tidak diubah. Nilai retur dihitung server (diskon transaksi dibagi sebanding, total retur semua barang = total struk persis). Uang kembali mengikuti metode bayar asal; retur tunai dibebankan ke shift terbuka yang dipilih. Tiap baris ditandai **masuk stok** (stok bertambah, `stock_movements` `reason = return`, harga pokok kembali) atau **rusak** (stok tidak berubah). `id` retur dibuat klien (idempoten).
+- Endpoint baru: `GET /api/sales`, `GET /api/sales/{id}`, `POST /api/sales/{id}/returns`, `GET /api/returns`, `GET /api/returns/{id}`, `GET /api/shifts/open`. Tabel baru: `sale_returns`, `sale_return_items`. Laporan harian menambah `returns_count`, `returns_total`, `returns_cost`, `net_total`, `net_profit`, `returns_by_payment`, `daily[].returns_total`, `shifts[].cash_refunds`; `shifts[].difference` kini memperhitungkan retur tunai. Laporan stok menambah `return_qty`. Halaman baru `/retur`.
+- Keputusan: retur oleh kasir/offline dan penukaran barang ditunda. Tenant yang sudah ada harus menyalakan modul di konsol platform. Dokumen diubah: api.md, data-model.md, offline-sync.md, frontend.md, security.md, architecture.md, roadmap.md, README.md.
+- 11a backend dan 11b frontend **Selesai**. Diuji: `go vet`, `go test -p 1 ./...` (8 tes retur baru), `tsc`, 67 tes frontend, build, dan 29 pemeriksaan di Chrome dengan backend nyata (termasuk 390px dan tema gelap). Hasil akhir sama dengan rencana; bar bawah HP kini 7 item untuk admin dengan semua modul (tiap item ≥ 44px). Belum diuji: cetak bukti retur di printer sungguhan (hanya isi dan pemanggilan `window.print()`), tabel daftar retur di HP perlu digeser horizontal (sesuai desain).
+
 ### 2026-12-11 — Masa berlaku token login 8 jam (Selesai)
 - `tokenTTL` di `handlers/auth.go` turun dari 12 jam ke 8 jam agar sesuai satu shift; berlaku untuk token tenant dan token konsol platform. Tidak ada perubahan API atau skema. Dampak: pengguna yang masuk lebih dari 8 jam lalu harus login ulang (online); token yang sudah terbit tetap berlaku sampai habis menurut masa berlakunya sendiri. Dokumen diubah: security.md, offline-sync.md.
 

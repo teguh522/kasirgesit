@@ -57,7 +57,7 @@ Aturan: harus ada minimal satu **owner** aktif per tenant.
 
 ## Tabel penjualan (tahap 4: Ada)
 
-Dibuat oleh `AutoMigrate`. Kode: `backend/internal/models/sale.go`. Semua punya `store_id`. Data penjualan **tidak pernah dihapus** (tidak ada soft delete); koreksi dilakukan dengan transaksi baru (void/retur: setelah MVP).
+Dibuat oleh `AutoMigrate`. Kode: `backend/internal/models/sale.go`. Semua punya `store_id`. Data penjualan **tidak pernah dihapus** (tidak ada soft delete); koreksi dilakukan dengan dokumen baru: retur (tahap 11, tabel `sale_returns`) merujuk struk asal tanpa mengubahnya.
 
 Bentuk yang sama dipakai untuk transaksi **lokal** di IndexedDB (lihat [offline-sync.md](offline-sync.md#transaksi-lokal-tahap-3)); server hanya menerima dan menyimpannya. `device_id` di server = kode perangkat (`device.code`) dari klien.
 
@@ -73,7 +73,7 @@ Bentuk yang sama dipakai untuk transaksi **lokal** di IndexedDB (lihat [offline-
 | shift_id | uuid, null | shift pembuat transaksi (tahap 5); null untuk transaksi lama sebelum tahap 5. Bila terisi, harus ada di `shifts` toko yang sama |
 | subtotal, discount, total | bigint | `total = subtotal - discount` |
 | paid, change | bigint | `change = paid - total` |
-| status | text, default `completed` | void/retur: setelah MVP |
+| status | text, default `completed` | selalu `completed`; retur tidak mengubahnya (lihat `sale_returns`) |
 | sold_at | timestamptz, index | waktu di **perangkat**; dasar laporan harian |
 | created_at | timestamptz | waktu diterima server |
 
@@ -86,7 +86,7 @@ Bentuk yang sama dipakai untuk transaksi **lokal** di IndexedDB (lihat [offline-
 `id uuid PK`, `sale_id uuid` (FK, hapus berantai), `store_id`, `method` (`cash` | `qris` | `transfer`), `amount bigint` (bagian dari total yang dialokasikan ke metode ini; bukan uang diterima).
 
 ### stock_movements
-`id uuid PK`, `store_id`, `product_id uuid` (index), `qty_change int` (negatif = keluar), `reason` (`sale` | `restock` | `adjustment`), `ref_id uuid` (index; id penjualan bila `reason = sale`; id PO bila `restock` berasal dari penerimaan PO (tahap 8); id opname bila `reason = adjustment` (tahap 10, `note` = nomor opname); kosong untuk barang masuk manual), `note` (teks ≤ 200, bawaan kosong; diisi pada `restock`), `created_at`. Kartu stok; **`products.stock` tetap angka utama** (diperbarui bersamaan dengan baris ini dalam satu transaksi database).
+`id uuid PK`, `store_id`, `product_id uuid` (index), `qty_change int` (negatif = keluar), `reason` (`sale` | `restock` | `adjustment` | `return`), `ref_id uuid` (index; id penjualan bila `reason = sale`; id PO bila `restock` berasal dari penerimaan PO (tahap 8); id opname bila `reason = adjustment` (tahap 10, `note` = nomor opname); id retur bila `reason = return` (tahap 11, `note` = nomor retur, hanya barang yang masuk stok); kosong untuk barang masuk manual), `note` (teks ≤ 200, bawaan kosong; diisi pada `restock`), `created_at`. Kartu stok; **`products.stock` tetap angka utama** (diperbarui bersamaan dengan baris ini dalam satu transaksi database).
 
 ## Tabel shift (tahap 5: Ada)
 
@@ -213,3 +213,39 @@ Satu toko hanya boleh punya **satu** baris `draft` (ditegakkan di handler di dal
 | counted_at | timestamptz | waktu baris terakhir disimpan |
 
 Selisih (`counted_qty − system_qty`) dan nilainya **tidak disimpan**, dihitung saat ditampilkan dan saat `complete`. Penyesuaian yang berlaku tercatat di `stock_movements` (`reason = adjustment`, `ref_id` = id opname), sehingga ikut kartu stok dan kolom "Penyesuaian" pada laporan stok.
+
+## Retur penjualan (tahap 11: Ada)
+
+Kode: `backend/internal/models/returns.go`. Semua tabel per toko (`store_id`), tanpa `tenant_id`. Dibuat oleh `AutoMigrate`; tidak ada migrasi data. Aturan lengkap dan rumus nilai: [api.md](api.md#retur-penjualan-tahap-11-modul-salesreturns).
+
+### sale_returns
+| Kolom | Tipe | Catatan |
+| --- | --- | --- |
+| id | uuid PK | dibuat di klien (kunci idempotensi) |
+| store_id | uint, index, wajib | unik bersama `number` |
+| number | text, wajib | `RT-YYYYMMDD-NNNN`, unik per toko |
+| sale_id | uuid, index, wajib | struk asal (tanpa FK; penjualan tidak pernah dihapus) |
+| receipt_no | text | salinan nomor struk (memudahkan daftar) |
+| method | text, wajib | `cash` \| `qris` \| `transfer`; metode bayar asal (terbesar) |
+| total | bigint, wajib | Σ `amount` baris; rupiah bulat |
+| reason | text ≤ 200 | bawaan kosong |
+| shift_id | uuid, null | shift yang kasnya keluar; hanya untuk `cash` |
+| created_by | uuid | admin/owner yang memproses |
+| created_at | timestamptz, index | tanggal retur untuk laporan (Asia/Jakarta) |
+
+### sale_return_items
+| Kolom | Tipe | Catatan |
+| --- | --- | --- |
+| id | uuid PK | |
+| return_id | uuid, index, wajib | |
+| store_id | uint, index | |
+| sale_item_id | uuid, index, wajib | baris struk asal |
+| product_id | uuid | |
+| barcode, name | text | salinan dari baris struk |
+| qty | int, wajib | 1..sisa; Σ per `sale_item_id` ≤ `sale_items.qty` |
+| unit_price | bigint | harga satuan struk asal (informasi) |
+| cost_price | bigint | harga pokok struk asal (untuk laba) |
+| amount | bigint | nilai retur baris (rumus di api.md) |
+| restock | bool | true = stok bertambah dan harga pokok kembali; false = rusak |
+
+Jumlah yang sudah diretur per baris struk **tidak disimpan**: dihitung `SUM(sale_return_items.qty)` per `sale_item_id` (di dalam transaksi dengan baris struk dikunci).

@@ -61,6 +61,10 @@ Semua data dibatasi ke `store_id` (toko aktif) dari token; klien tidak pernah me
 | PUT | `/api/stock-opnames/{id}/items` | admin; fitur `inventory.opname` | Ada (tahap 10a) |
 | DELETE | `/api/stock-opnames/{id}/items/{product_id}` | admin; fitur `inventory.opname` | Ada (tahap 10a) |
 | POST | `/api/stock-opnames/{id}/complete`, `/cancel` | admin; fitur `inventory.opname` | Ada (tahap 10a) |
+| GET | `/api/sales`, `/api/sales/{id}` | admin; fitur `sales.returns` | Ada (tahap 11) |
+| POST | `/api/sales/{id}/returns` | admin; fitur `sales.returns` | Ada (tahap 11) |
+| GET | `/api/returns`, `/api/returns/{id}` | admin; fitur `sales.returns` | Ada (tahap 11) |
+| GET | `/api/shifts/open` | admin; fitur `sales.returns` | Ada (tahap 11) |
 | POST | `/api/products/import` | admin; fitur `inventory.import` | Ada (tahap 5b); fitur: Ada (7a) |
 | POST | `/api/auth/switch-store` | login | Ada (dikerjakan bersama 7c) |
 | GET | `/api/stores` | owner | Ada |
@@ -341,8 +345,19 @@ Query hari tunggal: `date=YYYY-MM-DD` (opsional; bawaan hari ini). Hari dihitung
 ```
 - `total` = Σ `sales.total` (omzet, sesudah diskon). `cost` = Σ `qty × cost_price` item. **`gross_profit = total − cost`.**
 - `by_payment` mengelompokkan `payments` per metode; `count` = jumlah transaksi yang memakai metode itu. `top_products`: 10 teratas menurut `qty`, lalu `revenue`. Hanya transaksi berstatus `completed`.
-- `shifts`: shift yang **dibuka** pada hari itu; `difference = counted_cash − expected_cash` (null bila belum ditutup).
+- `shifts`: shift yang **dibuka** pada hari itu; `difference = counted_cash − expected_cash` (null bila belum ditutup; sejak tahap 11 dikurangi retur tunai, lihat di bawah).
 - Hari tanpa transaksi mengembalikan angka 0 dan larik kosong (bukan `null`).
+
+**Retur di laporan harian (tahap 11).** Retur dihitung pada **tanggal retur dibuat** (`sale_returns.created_at`, Asia/Jakarta), bukan tanggal struk asal; `total`, `cost`, dan `gross_profit` tetap angka **penjualan** saja. Field tambahan (selalu ada, 0 bila tidak ada retur):
+```json
+{"returns_count": 2, "returns_total": 36000, "returns_cost": 12000,
+ "net_total": 1214000, "net_profit": 438000,
+ "returns_by_payment": [{"method": "cash", "count": 2, "amount": 36000}]}
+```
+- `returns_total` = Σ nilai retur; `returns_cost` = Σ `qty × cost_price` hanya baris retur yang **masuk stok** (barang rusak tidak mengembalikan harga pokok).
+- `net_total = total − returns_total`; `net_profit = gross_profit − returns_total + returns_cost`.
+- `daily[]` menambah `returns_total` (nilai retur pada hari itu; `total` tetap penjualan).
+- `shifts[]` menambah `cash_refunds` = Σ retur **tunai** yang kas keluarnya dibebankan ke shift itu (`sale_returns.shift_id`). `difference` kini `counted_cash − (expected_cash − cash_refunds)` karena `expected_cash` dihitung perangkat tanpa retur; `expected_cash` tetap angka mentah dari perangkat.
 
 ## GET /api/reports/stock (admin)
 
@@ -356,13 +371,14 @@ Query: `from=YYYY-MM-DD&to=YYYY-MM-DD` (opsional; bawaan hari ini; aturan valida
   "summary": {"product_count": 120, "total_stock": 3400, "cost_value": 9800000, "sell_value": 13200000, "out_count": 4, "low_count": 9},
   "items": [{"product_id": "uuid", "barcode": "8991234500011", "name": "Indomie Goreng", "category": "Makanan", "unit": "pcs",
              "stock": 3, "min_stock": 5, "cost_price": 3000, "sell_price": 3500, "stock_value": 9000,
-             "status": "low", "sold_qty": 40, "restock_qty": 24, "adjustment_qty": -2}]
+             "status": "low", "sold_qty": 40, "restock_qty": 24, "adjustment_qty": -2, "return_qty": 1}]
 }
 ```
 - Hanya produk **aktif dan belum dihapus**. `status`: `out` bila `stock <= 0`, `low` bila `stock <= min_stock` (dan `min_stock > 0`), selain itu `ok`. Urutan: `out`, `low`, `ok`; di dalam status urut nama.
 - `stock_value` = `max(stock, 0) × cost_price` (nilai persediaan menurut harga beli; stok minus tidak mengurangi nilai). `summary.cost_value` = Σ `stock_value`; `sell_value` = Σ `max(stock,0) × sell_price`; `total_stock` = Σ `max(stock,0)`.
 - `sold_qty` = Σ jumlah keluar `stock_movements` berasalan `sale`; `restock_qty` = Σ jumlah masuk berasalan `restock`, keduanya untuk `created_at` dalam rentang. `created_at` adalah **waktu server menyimpan** pergerakan, jadi penjualan offline dihitung pada hari ia berhasil dikirim, bukan hari transaksi.
 - `adjustment_qty` (tahap 10a) = Σ `qty_change` bertanda berasalan `adjustment` (hasil stok opname) pada rentang; negatif berarti stok sistem dikurangi. Ditampilkan sebagai kolom "Penyesuaian".
+- `return_qty` (tahap 11) = Σ `qty_change` berasalan `return` pada rentang (barang retur yang dimasukkan kembali ke stok; selalu positif). Tidak mengurangi `sold_qty`.
 - Seluruh produk dikembalikan (tanpa paginasi; batas praktis ribuan baris sama dengan `GET /api/products`).
 
 ## Supplier dan PO (tahap 8, modul `purchasing`)
@@ -448,3 +464,34 @@ Bentuk: `{"id","name","phone","address","note","active","created_at","updated_at
 - `POST /api/stock-opnames/{id}/complete` — hanya `draft`. Dalam **satu transaksi database** dengan baris opname dikunci (`SELECT ... FOR UPDATE`, sehingga klik ganda hanya menerapkan sekali): untuk tiap baris dengan `delta = counted_qty − system_qty ≠ 0`, `products.stock = stock + delta` (atomik, **bukan** `stock = counted_qty`, agar penjualan yang tersinkron di antara waktu hitung dan waktu selesai tidak hilang), `updated_at` produk naik (pull sinkron membawa stok baru ke perangkat), dan satu baris `stock_movements` (`reason = adjustment`, `qty_change = delta`, `ref_id` = id opname, `note` = nomor opname). Baris dengan `delta = 0` tidak menulis pergerakan. Produk yang sudah dihapus setelah dihitung tetap disesuaikan (soft delete). Status menjadi `completed`, mengisi `completed_by` dan `completed_at`. `422` bila opname belum punya baris ("Belum ada produk yang dihitung."); `409` bila bukan `draft`.
 - `POST /api/stock-opnames/{id}/cancel` — hanya `draft`: status `cancelled`, stok tidak berubah. `409` bila bukan `draft`.
 - Semua aksi mengembalikan detail opname terbaru. Tidak ada kunci idempotensi; perlindungan klik ganda memakai kunci baris dan pemeriksaan status, ditambah tombol yang dinonaktifkan selama proses di UI.
+
+## Retur penjualan (tahap 11, modul `sales.returns`)
+
+**Status: Selesai (tahap 11).** Pengembalian barang per baris dari struk yang **sudah masuk server**. Semua endpoint di bagian ini: `owner`/`admin`, lewat `TenantGuard`, dan modul **`sales.returns`** harus aktif (`403` bila mati). Data per toko (`store_id` dari token). Hanya online; tidak ada sinkron offline, dan struk yang masih `pending`/`failed` di perangkat belum bisa diretur (belum ada di server). Kode: `backend/internal/handlers/returns.go`.
+
+**Prinsip.** Struk asal **tidak diubah** (`sales.status` tetap `completed`); retur adalah dokumen baru yang merujuk struk itu. Satu struk boleh diretur **berkali-kali** sampai jumlah tiap barang habis.
+
+**Nilai retur per baris** (rupiah bulat, mengikuti yang benar-benar dibayar pelanggan): diskon transaksi (`sales.discount`) dibagi ke tiap baris struk sebanding `line_total` (metode sisa terbesar, urut menurun menurut sisa pembagi lalu `id`, sehingga jumlah bagian = diskon persis). `net_amount` baris = `line_total − bagian diskon`. Untuk barang berjumlah `Q`, nilai retur `q` unit setelah `p` unit diretur sebelumnya = `floor(net × (p+q) / Q) − floor(net × p / Q)`. Akibatnya retur semua barang mengembalikan **tepat** `sales.total`, dan pembulatan tidak pernah bocor.
+
+**Bentuk ringkas (daftar):**
+```json
+{"id": "uuid", "number": "RT-20261211-0001", "sale_id": "uuid", "receipt_no": "UABY-20261211-0007",
+ "method": "cash", "total": 18000, "item_count": 2, "qty": 3, "reason": "Salah ukuran",
+ "created_by": "Admin", "created_at": "..."}
+```
+**Bentuk detail** (`GET /api/returns/{id}` dan response `POST`): ringkas + `shift_id` (null bila bukan tunai atau tidak dibebankan ke shift) dan
+```json
+"items": [{"sale_item_id": "uuid", "product_id": "uuid", "barcode": "8991234500011", "name": "Indomie Goreng",
+           "qty": 2, "unit_price": 3500, "amount": 6900, "cost_price": 3000, "restock": true}]
+```
+
+- `GET /api/sales?q=&limit=` — mencari struk di server. `q` mencari **nomor struk** (potongan, tak peka huruf); kosong = struk terbaru. `limit` bawaan 30, maks 100. Urut `sold_at` menurun. Item: `{"id","receipt_no","sold_at","total","cashier_name","method","returned_total","fully_returned"}`.
+- `GET /api/sales/{id}` — detail struk untuk retur: `{id, receipt_no, sold_at, subtotal, discount, total, cashier_name, method, items:[{id (sale_item_id), product_id, barcode, name, qty, unit_price, line_total, net_amount, returned_qty, remaining_qty}], returns:[ringkas]}`. `404` bila tidak ada atau milik toko lain. `method` = metode bayar dengan jumlah terbesar pada struk (struk dengan beberapa metode tidak dihasilkan UI sekarang; retur mengikuti metode terbesar).
+- `POST /api/sales/{id}/returns` → `201`. Body: `id`* (UUID dibuat klien; kunci idempotensi), `lines`* (1 sampai 200 baris; tiap baris `sale_item_id`*, `qty`* ≥ 1 dan ≤ `remaining_qty`, `restock`* true/false; `sale_item_id` tidak boleh kembar), `reason` (opsional, ≤ 200), `shift_id` (opsional, hanya dipakai bila `method = cash`). Dalam **satu transaksi database** dengan baris struk dikunci (`SELECT ... FOR UPDATE`): periksa sisa jumlah, hitung nilai tiap baris dengan rumus di atas, buat `sale_returns` dan `sale_return_items`; untuk baris `restock = true`, `products.stock = stock + qty` (atomik, produk yang sudah dihapus tetap ditambah, `updated_at` naik sehingga pull sinkron membawa stok baru) dan satu `stock_movements` (`reason = return`, `qty_change = +qty`, `ref_id` = id retur, `note` = nomor retur). Baris `restock = false` (rusak) **tidak** mengubah stok dan tidak menulis pergerakan.
+  - **Idempoten:** bila `id` sudah ada di toko ini → `200` dengan detail yang tersimpan (tanpa efek ganda); bila `id` dipakai toko lain → `409`.
+  - `shift_id`: bila diisi untuk retur tunai harus berupa shift **terbuka** milik toko ini (`422` bila tidak). Kosong = kas keluar tidak dibebankan ke shift mana pun.
+  - Error: `404` struk tidak ada; `409` struk bukan `completed`; `422` jumlah melebihi sisa ("Jumlah retur melebihi sisa: <nama>, sisa <n>."), baris tidak termasuk struk, `id`/isian tidak valid.
+- `GET /api/returns?from=&to=&q=` — daftar retur terbaru (maks 200), urut `created_at` menurun. `from`/`to` (`YYYY-MM-DD`, Asia/Jakarta, opsional) menyaring tanggal retur; `q` mencari nomor retur atau nomor struk. Mengembalikan bentuk ringkas.
+- `GET /api/returns/{id}` — detail; `404` bila tidak ada atau milik toko lain.
+- `GET /api/shifts/open` — shift toko ini yang belum ditutup, untuk memilih sumber kas retur tunai: `[{"id","cashier_name","device_id","opened_at"}]` (urut `opened_at` menurun, maks 50).
+- **Nomor retur** dibuat server: `RT-YYYYMMDD-NNNN` (tanggal Asia/Jakarta, urut per toko per hari), unik per toko.

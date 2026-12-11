@@ -105,7 +105,7 @@ export function StockReport({ from, to, storeName, address, reloadKey, actionsSl
             <Stat label="Stok habis" value={String(data.summary.out_count)} />
             <Stat label="Stok menipis" value={String(data.summary.low_count)} />
           </div>
-          <p className="text-sm text-muted-foreground">Stok adalah kondisi saat ini. Terjual, Masuk, dan Penyesuaian (hasil stok opname) dihitung pada rentang tanggal yang dipilih.</p>
+          <p className="text-sm text-muted-foreground">Stok adalah kondisi saat ini. Terjual, Masuk, Penyesuaian (stok opname), dan Retur (barang masuk stok) dihitung pada rentang tanggal yang dipilih.</p>
 
           <div className="flex flex-wrap items-center gap-3">
             <Chips
@@ -135,6 +135,7 @@ export function StockReport({ from, to, storeName, address, reloadKey, actionsSl
                       <th className={`${th} text-right`}>Terjual</th>
                       <th className={`${th} text-right`}>Masuk</th>
                       <th className={`${th} text-right`}>Penyesuaian</th>
+                      <th className={`${th} text-right`}>Retur</th>
                       <th className={`${th} text-right`}>Nilai</th>
                     </tr>
                   </thead>
@@ -151,6 +152,7 @@ export function StockReport({ from, to, storeName, address, reloadKey, actionsSl
                         <td className={num}>{i.sold_qty}</td>
                         <td className={num}>{i.restock_qty}</td>
                         <td className={num}>{signed(i.adjustment_qty)}</td>
+                        <td className={num}>{i.return_qty}</td>
                         <td className={num}>{formatRupiah(i.stock_value)}</td>
                       </tr>
                     ))}
@@ -176,7 +178,7 @@ function StockPrint({ data, items, storeName, address }: { data: StockReportData
       <h1>{storeName}</h1>
       {address && <p>{address}</p>}
       <h2>Laporan stok</h2>
-      <p>Pergerakan (Terjual, Masuk, Penyesuaian): {range}</p>
+      <p>Pergerakan (Terjual, Masuk, Penyesuaian, Retur): {range}</p>
       <p>Dicetak: {printed}. Stok adalah kondisi saat dicetak.</p>
       <h3>Ringkasan</h3>
       <table>
@@ -190,7 +192,7 @@ function StockPrint({ data, items, storeName, address }: { data: StockReportData
       <h3>Produk ({items.length})</h3>
       <table>
         <thead>
-          <tr><th>Produk</th><th>Status</th><th className="r">Stok</th><th className="r">Min.</th><th className="r">Terjual</th><th className="r">Masuk</th><th className="r">Penyes.</th><th className="r">Nilai</th></tr>
+          <tr><th>Produk</th><th>Status</th><th className="r">Stok</th><th className="r">Min.</th><th className="r">Terjual</th><th className="r">Masuk</th><th className="r">Penyes.</th><th className="r">Retur</th><th className="r">Nilai</th></tr>
         </thead>
         <tbody>
           {items.map((i) => (
@@ -202,6 +204,7 @@ function StockPrint({ data, items, storeName, address }: { data: StockReportData
               <td className="r">{i.sold_qty}</td>
               <td className="r">{i.restock_qty}</td>
               <td className="r">{signed(i.adjustment_qty)}</td>
+              <td className="r">{i.return_qty}</td>
               <td className="r">{formatRupiah(i.stock_value)}</td>
             </tr>
           ))}

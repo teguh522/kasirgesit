@@ -107,6 +107,13 @@ func newTenantEnv(t *testing.T) *tenantEnv {
 	h("POST /api/stock-opnames/{id}/complete", ops.Complete, authed, tenant, admin, opm)
 	h("POST /api/stock-opnames/{id}/cancel", ops.Cancel, authed, tenant, admin, opm)
 	h("GET /api/reports/stock", reports.Stock, authed, tenant, admin, middleware.RequireFeature(features.ReportsStock))
+	rets, rf := &Returns{DB: db}, middleware.RequireFeature(features.SalesReturns)
+	h("GET /api/sales", rets.SalesList, authed, tenant, admin, rf)
+	h("GET /api/sales/{id}", rets.SaleGet, authed, tenant, admin, rf)
+	h("POST /api/sales/{id}/returns", rets.Create, authed, tenant, admin, rf)
+	h("GET /api/returns", rets.List, authed, tenant, admin, rf)
+	h("GET /api/returns/{id}", rets.Get, authed, tenant, admin, rf)
+	h("GET /api/shifts/open", rets.OpenShifts, authed, tenant, admin, rf)
 	platform := NewPlatform(db, secret)
 	platform.OnChange = e.guard.Invalidate
 	pAuth := middleware.PlatformAuth(secret, db)

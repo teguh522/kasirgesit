@@ -14,6 +14,7 @@ export const FEATURE = {
   reportsStock: "reports.stock",
   purchasing: "purchasing",
   opname: "inventory.opname",
+  returns: "sales.returns",
 } as const
 
 export function hasFeature(active: readonly string[], key: string): boolean {

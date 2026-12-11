@@ -36,6 +36,7 @@ Folder ini adalah **sumber kebenaran** untuk seluruh tim. Aturannya: **dokumenta
 | 7 | SaaS multi-tenant (tenant, banyak toko, peran owner), modul per jenis usaha, konsol platform | Selesai (7a sampai 7e) |
 | 8 | Supplier dan PO (modul `purchasing`) | Selesai |
 | 10 | Stok opname (modul `inventory.opname`) | Selesai |
+| 11 | Retur penjualan (modul `sales.returns`) | Selesai |
 
 ## Istilah
 

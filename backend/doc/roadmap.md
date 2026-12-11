@@ -95,6 +95,16 @@ Keputusan: bentuk **sesi opname** (dokumen berisi banyak produk, satu draf per t
 - Di luar tahap 10 (ditunda): koreksi cepat per produk tanpa sesi, opname terjadwal/berulang, opname offline, persetujuan dua tahap, penguncian penjualan selama opname.
 - Catatan rilis: tenant yang **sudah ada** tidak otomatis mendapat modul ini; nyalakan `inventory.opname` di konsol platform.
 
+## Tahap 11 — Retur penjualan (Selesai)
+Modul baru `sales.returns` (per toko, hanya online, admin/owner). Rancangan: [api.md](api.md#retur-penjualan-tahap-11-modul-salesreturns), [data-model.md](data-model.md#retur-penjualan-tahap-11-ada), [frontend.md](frontend.md#retur-penjualan-tahap-11-selesai), [security.md](security.md#retur-penjualan-tahap-11), [offline-sync.md](offline-sync.md#retur-penjualan-tahap-11).
+
+Keputusan: **retur per barang** (sebagian, berkali-kali sampai habis; void penuh = retur semua barang); diproses **admin/owner, online**; uang kembali **mengikuti metode bayar asal** dan retur tunai dibebankan ke shift terbuka yang dipilih; barang dipilih per baris **masuk stok atau rusak**; struk asal tidak diubah; nilai dihitung server dengan diskon transaksi dibagi sebanding.
+
+- **11a Backend** (Selesai, 2026-12-11): kunci fitur `sales.returns` dan preset `retail`; model `SaleReturn`, `SaleReturnItem`; handler struk (cari, detail), retur (buat idempoten, daftar, detail), shift terbuka; `stock_movements` `reason = return`; field retur di laporan harian dan `return_qty` di laporan stok. Diuji: 8 tes Go (rumus nilai kumulatif, retur sebagian lalu sisa dengan jumlah = total struk, stok hanya untuk barang masuk-stok, idempotensi, validasi, aturan shift tunai, laporan harian dan stok, 8 retur serentak tidak melebihi sisa, id sama serentak sekali, produk terhapus, isolasi tenant dan fitur mati).
+- **11b Frontend** (Selesai, 2026-12-11): halaman `/retur`, form dua langkah, detail dan cetak bukti, retur di laporan harian (kartu, per hari, per metode, kolom Retur tunai di shift, cetak, Excel) dan laporan stok (kolom Retur). Diuji: `tsc`, 67 tes frontend (5 tes baru `returns.test.ts`), build, dan 29 pemeriksaan di Chrome terhadap backend nyata (retur sebagian lalu sisa, barang rusak, QRIS tanpa shift, stok lokal ter-pull, laporan, cetak bukti, offline, 390px tanpa geser horizontal, tema gelap).
+- Di luar tahap 11 (ditunda): retur oleh kasir dan retur offline dari layar Kasir, persetujuan dua tahap, penukaran barang (tukar langsung), retur dengan metode pengembalian berbeda dari metode asal, pembagian refund untuk struk berbayar campuran, batas hari retur.
+- Catatan rilis: tenant yang **sudah ada** tidak otomatis mendapat modul ini; nyalakan `sales.returns` di konsol platform.
+
 ## Sebelum dipakai di toko (belum terverifikasi)
 Bukan fitur baru; semuanya belum pernah dicoba di lingkungan nyata. Centang di sini setelah dicoba dan catat hasilnya.
 - [ ] **Pemindai barcode USB**: scan di layar Kasir dan Produk, termasuk barcode yang tidak ditemukan.
@@ -110,7 +120,7 @@ Urutan menurut manfaat untuk toko dan seberapa mungkin dibutuhkan; belum dijadwa
 
 | Prioritas | Fitur | Alasan dan dampak |
 | --- | --- | --- |
-| Tinggi | **Retur / void transaksi** | Salah input dan barang kembali pasti terjadi; kini tidak ada cara membatalkan transaksi. Memengaruhi laporan (omzet, laba), stok (`stock_movements`), dan sinkron offline (status `void` harus idempoten). Kolom `sales.status` sudah ada. |
+| (masuk Tahap 11) | **Retur / void transaksi** | Dikerjakan sebagai Tahap 11 (retur per barang oleh admin, online). Retur oleh kasir/offline dan penukaran barang tetap ditunda. |
 | (masuk Tahap 10) | **Stok opname** | Dikerjakan sebagai Tahap 10 (sesi opname). Koreksi cepat per produk tanpa sesi tetap ditunda. |
 | Tinggi | **Ganti sandi mandiri dan kelola kasir** | Sandi/PIN belum bisa diubah pengguna. Kelola kasir dari aplikasi masuk tahap 7d (halaman Pengguna untuk owner); ganti sandi mandiri tetap ditunda. Lihat "Yang belum ada" di [security.md](security.md#yang-belum-ada-catat-sebelum-dibangun). |
 | Sedang | **Log aktivitas** | Menutup risiko yang diterima di [security.md](security.md): cetak ulang struk, impor produk, transaksi dengan harga yang dipilih sendiri, dan void/ubah harga tidak berjejak. |

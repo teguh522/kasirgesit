@@ -7,7 +7,13 @@ export interface DailyReport {
   discount: number
   cost: number
   gross_profit: number
-  daily: { date: string; sales_count: number; total: number; discount: number; cost: number; gross_profit: number }[]
+  returns_count: number
+  returns_total: number
+  returns_cost: number
+  net_total: number
+  net_profit: number
+  returns_by_payment: { method: string; count: number; amount: number }[]
+  daily: { date: string; sales_count: number; total: number; discount: number; cost: number; gross_profit: number; returns_total: number }[]
   by_payment: { method: string; count: number; amount: number }[]
   by_cashier: { cashier_id: string; name: string; sales_count: number; total: number }[]
   top_products: { product_id: string; name: string; qty: number; revenue: number }[]
@@ -21,6 +27,7 @@ export interface DailyReport {
     expected_cash: number | null
     counted_cash: number | null
     difference: number | null
+    cash_refunds: number
     note: string
   }[]
 }
@@ -51,14 +58,22 @@ export function reportCsv(r: DailyReport, storeName: string): string {
   add("Diskon", r.discount)
   add("Harga pokok", r.cost)
   add("Laba kotor", r.gross_profit)
+  add("Jumlah retur", r.returns_count)
+  add("Nilai retur", r.returns_total)
+  add("Omzet bersih", r.net_total)
+  add("Laba bersih", r.net_profit)
   add()
   add("PER HARI")
-  add("Tanggal", "Transaksi", "Omzet", "Diskon", "Harga pokok", "Laba kotor")
-  for (const d of r.daily) add(d.date, d.sales_count, d.total, d.discount, d.cost, d.gross_profit)
+  add("Tanggal", "Transaksi", "Omzet", "Diskon", "Harga pokok", "Laba kotor", "Retur")
+  for (const d of r.daily) add(d.date, d.sales_count, d.total, d.discount, d.cost, d.gross_profit, d.returns_total)
   add()
   add("PER METODE BAYAR")
   add("Metode", "Transaksi", "Jumlah")
   for (const p of r.by_payment) add(METHOD_LABEL[p.method] ?? p.method, p.count, p.amount)
+  add()
+  add("RETUR PER METODE BAYAR")
+  add("Metode", "Retur", "Jumlah")
+  for (const p of r.returns_by_payment) add(METHOD_LABEL[p.method] ?? p.method, p.count, p.amount)
   add()
   add("PER KASIR")
   add("Kasir", "Transaksi", "Total")
@@ -69,9 +84,9 @@ export function reportCsv(r: DailyReport, storeName: string): string {
   for (const p of r.top_products) add(p.name, p.qty, p.revenue)
   add()
   add("SHIFT")
-  add("Tanggal", "Kasir", "Buka", "Tutup", "Modal", "Seharusnya", "Uang fisik", "Selisih", "Catatan")
+  add("Tanggal", "Kasir", "Buka", "Tutup", "Modal", "Seharusnya", "Retur tunai", "Uang fisik", "Selisih", "Catatan")
   for (const s of r.shifts) {
-    add(s.opened_at.slice(0, 10), s.cashier_name || "Tidak dikenal", clock(s.opened_at), s.closed_at ? clock(s.closed_at) : "", s.opening_cash, s.expected_cash, s.counted_cash, s.difference, s.note)
+    add(s.opened_at.slice(0, 10), s.cashier_name || "Tidak dikenal", clock(s.opened_at), s.closed_at ? clock(s.closed_at) : "", s.opening_cash, s.expected_cash, s.cash_refunds, s.counted_cash, s.difference, s.note)
   }
   return "﻿" + rows.map((row) => row.map(cell).join(";")).join("\r\n") + "\r\n"
 }

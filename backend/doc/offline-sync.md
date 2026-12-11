@@ -178,6 +178,9 @@ Online saja, seperti Pembelian dan Laporan: tidak ada tabel Dexie baru dan tidak
 
 **Aturan snapshot.** Server menyimpan `system_qty` = stok server **saat produk itu dihitung**, dan saat selesai menerapkan `stock = stock + (counted_qty − system_qty)`. Penjualan yang tiba di server antara waktu hitung dan waktu selesai tidak hilang. **Risiko yang diterima:** penjualan yang terjadi di rak sebelum produk dihitung tetapi **baru tiba di server sesudahnya** (kasir offline) akan mengurangi stok sekali lagi sehingga stok sistem lebih rendah dari fisik. Mitigasi: layar opname memperingatkan bila perangkat ini masih punya transaksi `pending`/`failed` (hitungan yang sama dengan badge "belum terkirim"), dan meminta semua kasir menekan Kirim sekarang sebelum mulai menghitung. Opname tidak mengunci penjualan.
 
+## Retur penjualan (tahap 11)
+Online saja, seperti Pembelian, Stok opname, dan Laporan: tidak ada tabel Dexie baru dan tidak ada outbox. Halaman Retur meminta data langsung ke server dan hanya bisa meretur struk yang **sudah ada di server**. Struk yang masih `pending`/`failed` di perangkat kasir harus terkirim dulu (Kirim sekarang di Pengaturan); mencarinya di halaman Retur tidak menemukannya. Setelah retur berhasil, klien memicu sinkronisasi agar stok barang yang masuk stok ikut tertarik ke perangkat ini (perangkat lain mendapatkannya pada sinkron berikutnya). Retur **tidak mengubah** struk di Dexie (riwayat struk di layar Kasir tetap menampilkan struk asli) dan **tidak mengubah** rekap kas shift di perangkat: koreksinya dilakukan di laporan (retur tunai dikurangkan dari selisih kas shift yang dipilih).
+
 ## Pemisahan data per toko (tahap 7)
 
 **Status: Direncanakan.** Alasan: satu perangkat bisa dipakai di toko berbeda atau tenant berbeda; katalog, transaksi tertunda, dan nomor struk tidak boleh tercampur. Kode: `frontend/src/db/db.ts`, `frontend/src/db/device.ts`.

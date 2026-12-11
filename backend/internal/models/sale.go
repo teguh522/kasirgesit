@@ -17,6 +17,7 @@ const (
 	ReasonSale       = "sale"
 	ReasonRestock    = "restock"
 	ReasonAdjustment = "adjustment"
+	ReasonReturn     = "return"
 )
 
 // Sale: transaksi penjualan yang dibuat di perangkat (offline) lalu dikirim ke server.

@@ -44,12 +44,13 @@ type productRow struct {
 }
 
 type dayRow struct {
-	Date        string `json:"date"`
-	SalesCount  int64  `json:"sales_count"`
-	Total       int64  `json:"total"`
-	Discount    int64  `json:"discount"`
-	Cost        int64  `json:"cost"`
-	GrossProfit int64  `json:"gross_profit"`
+	Date         string `json:"date"`
+	SalesCount   int64  `json:"sales_count"`
+	Total        int64  `json:"total"`
+	Discount     int64  `json:"discount"`
+	Cost         int64  `json:"cost"`
+	GrossProfit  int64  `json:"gross_profit"`
+	ReturnsTotal int64  `json:"returns_total"`
 }
 
 type shiftRow struct {
@@ -63,6 +64,7 @@ type shiftRow struct {
 	CountedCash  *int64     `json:"counted_cash"`
 	Difference   *int64     `json:"difference"`
 	Note         string     `json:"note"`
+	CashRefunds  int64      `json:"cash_refunds"`
 }
 
 func (h *Report) Daily(w http.ResponseWriter, r *http.Request) {
@@ -184,10 +186,67 @@ func (h *Report) Daily(w http.ResponseWriter, r *http.Request) {
 		fail(err)
 		return
 	}
+	// Retur tunai yang kas keluarnya dibebankan ke shift (tahap 11): expected_cash dari perangkat tidak memuatnya.
+	if len(shifts) > 0 {
+		shiftIDs := make([]string, len(shifts))
+		for i, s := range shifts {
+			shiftIDs[i] = s.ID
+		}
+		var refunds []struct {
+			ShiftID string
+			Total   int64
+		}
+		if err := h.DB.Raw(`SELECT shift_id::text AS shift_id, COALESCE(SUM(total), 0) AS total FROM sale_returns
+			WHERE store_id = ? AND method = 'cash' AND shift_id IN ? GROUP BY shift_id`, store, shiftIDs).Scan(&refunds).Error; err != nil {
+			fail(err)
+			return
+		}
+		byShift := map[string]int64{}
+		for _, rf := range refunds {
+			byShift[rf.ShiftID] = rf.Total
+		}
+		for i := range shifts {
+			shifts[i].CashRefunds = byShift[shifts[i].ID]
+		}
+	}
 	for i := range shifts {
 		if shifts[i].ExpectedCash != nil && shifts[i].CountedCash != nil {
-			d := *shifts[i].CountedCash - *shifts[i].ExpectedCash
+			d := *shifts[i].CountedCash - (*shifts[i].ExpectedCash - shifts[i].CashRefunds)
 			shifts[i].Difference = &d
+		}
+	}
+
+	// Retur (tahap 11): dihitung pada tanggal retur dibuat, terpisah dari angka penjualan.
+	var rsum struct{ Count, Total int64 }
+	if err := h.DB.Raw(`SELECT COUNT(*) AS count, COALESCE(SUM(total), 0) AS total FROM sale_returns
+		WHERE store_id = ? AND created_at >= ? AND created_at < ?`, store, start, end).Scan(&rsum).Error; err != nil {
+		fail(err)
+		return
+	}
+	var returnsCost int64
+	if err := h.DB.Raw(`SELECT COALESCE(SUM(i.qty * i.cost_price), 0) FROM sale_return_items i JOIN sale_returns r ON r.id = i.return_id
+		WHERE r.store_id = ? AND i.restock = true AND r.created_at >= ? AND r.created_at < ?`, store, start, end).Scan(&returnsCost).Error; err != nil {
+		fail(err)
+		return
+	}
+	returnsByPayment := []paymentRow{}
+	if err := h.DB.Raw(`SELECT method AS method, COUNT(*) AS count, COALESCE(SUM(total), 0) AS amount FROM sale_returns
+		WHERE store_id = ? AND created_at >= ? AND created_at < ? GROUP BY method ORDER BY amount DESC, method`, store, start, end).Scan(&returnsByPayment).Error; err != nil {
+		fail(err)
+		return
+	}
+	var perDayReturns []struct {
+		Day   string
+		Total int64
+	}
+	if err := h.DB.Raw(`SELECT to_char(created_at AT TIME ZONE ?, 'YYYY-MM-DD') AS day, COALESCE(SUM(total), 0) AS total FROM sale_returns
+		WHERE store_id = ? AND created_at >= ? AND created_at < ? GROUP BY 1`, reportTZ, store, start, end).Scan(&perDayReturns).Error; err != nil {
+		fail(err)
+		return
+	}
+	for _, p := range perDayReturns {
+		if d := byDay[p.Day]; d != nil {
+			d.ReturnsTotal = p.Total
 		}
 	}
 
@@ -195,7 +254,10 @@ func (h *Report) Daily(w http.ResponseWriter, r *http.Request) {
 		"date": day, "from": fromS, "to": toS, "timezone": reportTZ, "daily": daily,
 		"sales_count": sum.Count, "total": sum.Total, "discount": sum.Discount,
 		"cost": cost, "gross_profit": sum.Total - cost,
-		"by_payment": byPayment, "by_cashier": byCashier, "top_products": top, "shifts": shifts,
+		"returns_count": rsum.Count, "returns_total": rsum.Total, "returns_cost": returnsCost,
+		"net_total": sum.Total - rsum.Total, "net_profit": sum.Total - cost - rsum.Total + returnsCost,
+		"returns_by_payment": returnsByPayment,
+		"by_payment":         byPayment, "by_cashier": byCashier, "top_products": top, "shifts": shifts,
 	})
 }
 
