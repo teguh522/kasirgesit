@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-
 	"kasirgesit/internal/audit"
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/middleware"
@@ -108,4 +107,3 @@ func (h *Sync) Activity(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"results": results})
 }
-

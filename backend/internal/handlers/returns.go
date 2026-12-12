@@ -3,7 +3,6 @@ package handlers
 import (
 	"errors"
 	"fmt"
-	"log"
 	"math/big"
 	"net/http"
 	"sort"
@@ -11,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -171,7 +171,7 @@ func (h *Returns) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		httpx.Error(w, http.StatusNotFound, "Data tidak ditemukan. Muat ulang halaman lalu coba lagi.")
 	default:
-		log.Printf("returns: %v", err)
+		log.Errorf("returns: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
 	}
 }

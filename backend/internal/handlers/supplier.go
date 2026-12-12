@@ -3,11 +3,11 @@ package handlers
 import (
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"strings"
 
 	"github.com/google/uuid"
+	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 
 	"kasirgesit/internal/httpx"
@@ -79,7 +79,7 @@ func (s *Suppliers) List(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []models.Supplier{}
 	if err := q.Order("LOWER(name), id").Limit(maxSupplierList).Find(&out).Error; err != nil {
-		log.Printf("suppliers: %v", err)
+		log.Errorf("suppliers: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
 		return
 	}
@@ -105,7 +105,7 @@ func (s *Suppliers) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	sup := models.Supplier{StoreID: store, Name: in.Name, Phone: in.Phone, Address: in.Address, Note: in.Note, Active: in.active()}
 	if err := s.DB.Create(&sup).Error; err != nil {
-		log.Printf("suppliers: %v", err)
+		log.Errorf("suppliers: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "Gagal menyimpan supplier. Coba lagi.")
 		return
 	}
@@ -143,7 +143,7 @@ func (s *Suppliers) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	sup.Name, sup.Phone, sup.Address, sup.Note, sup.Active = in.Name, in.Phone, in.Address, in.Note, in.active()
 	if err := s.DB.Save(&sup).Error; err != nil {
-		log.Printf("suppliers: %v", err)
+		log.Errorf("suppliers: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "Gagal menyimpan supplier. Coba lagi.")
 		return
 	}
@@ -189,6 +189,6 @@ func supplierNotFound(w http.ResponseWriter, err error) {
 		httpx.Error(w, http.StatusNotFound, "Supplier tidak ditemukan. Muat ulang halaman lalu coba lagi.")
 		return
 	}
-	log.Printf("suppliers: %v", err)
+	log.Errorf("suppliers: %v", err)
 	httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
 }

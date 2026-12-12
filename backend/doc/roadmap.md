@@ -153,6 +153,13 @@ Hasil tinjauan OWASP sebelum produksi. Rancangan: [security.md](security.md#pemb
 - **19b nginx** (Selesai, 2026-12-12; sintaks lulus `nginx -t`, belum diuji di server nyata): `limit_req` per IP, `server_tokens off`, header proxy dipindah ke tingkat `server`.
 - Di luar tahap 19 (ditunda): kebijakan sandi lebih panjang (admin 12, PIN 6), pembatas terbagi untuk banyak instance (Redis).
 
+## Tahap 20 — Integritas harga, token ber-exp, log sistem (Selesai)
+Lanjutan tinjauan OWASP. Rancangan: [security.md](security.md#integritas-harga-dan-token-tahap-20), [api.md](api.md#harga-dari-server-tahap-20), [deployment.md](deployment.md).
+
+- **20a Backend** (Selesai, 2026-12-12): `cost_price` dari server, `sale.price_below`, `WithExpirationRequired`, paket `applog` (logrus + file berotasi), semua `log.Printf` dialihkan ke logrus dengan tingkat benar, tes.
+- **20b Frontend** (Selesai, 2026-12-12): label `sale.price_below` di halaman Log aktivitas.
+- Di luar tahap 20 (ditunda): menolak harga di bawah harga produk (butuh kebijakan diskon), kirim log sistem ke layanan eksternal.
+
 ## Sebelum dipakai di toko (belum terverifikasi)
 Bukan fitur baru; semuanya belum pernah dicoba di lingkungan nyata. Centang di sini setelah dicoba dan catat hasilnya.
 - [ ] **Pemindai barcode USB**: scan di layar Kasir dan Produk, termasuk barcode yang tidak ditemukan.

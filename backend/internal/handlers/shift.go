@@ -3,12 +3,12 @@ package handlers
 import (
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm/clause"
 
 	"kasirgesit/internal/httpx"
@@ -62,7 +62,7 @@ func (h *Sync) Shifts(w http.ResponseWriter, r *http.Request) {
 	claims, _ := middleware.FromContext(r.Context())
 	cashiers, err := h.cashierSet(claims.StoreID)
 	if err != nil {
-		log.Printf("sync shift: gagal memuat kasir: %v", err)
+		log.Errorf("sync shift: gagal memuat kasir: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
 		return
 	}
@@ -94,7 +94,7 @@ func (h *Sync) processShift(storeID uint, syncedBy, deviceID string, cashiers ma
 	case errors.As(err, &rej):
 		res.Status, res.Error = statusRejected, rej.msg
 	default:
-		log.Printf("sync shift: gagal menyimpan %s: %v", in.ID, err)
+		log.Errorf("sync shift: gagal menyimpan %s: %v", in.ID, err)
 		res.Status, res.Error = statusError, "Gangguan sementara di server. Shift akan dikirim ulang."
 	}
 	return res

@@ -1,11 +1,11 @@
 package handlers
 
 import (
-	"log"
 	"net/http"
 	"time"
 	_ "time/tzdata" // zona Asia/Jakarta tersedia walau server tidak punya tzdata
 
+	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 
 	"kasirgesit/internal/httpx"
@@ -70,7 +70,7 @@ type shiftRow struct {
 func (h *Report) Daily(w http.ResponseWriter, r *http.Request) {
 	loc, err := time.LoadLocation(reportTZ)
 	if err != nil {
-		log.Printf("report: zona waktu: %v", err)
+		log.Errorf("report: zona waktu: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
 		return
 	}
@@ -84,7 +84,7 @@ func (h *Report) Daily(w http.ResponseWriter, r *http.Request) {
 	store := claims.StoreID
 
 	fail := func(err error) {
-		log.Printf("report: %v", err)
+		log.Errorf("report: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
 	}
 

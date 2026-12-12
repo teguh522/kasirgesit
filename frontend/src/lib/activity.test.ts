@@ -11,7 +11,8 @@ describe("activity", () => {
   it("label Indonesia, kunci tak dikenal apa adanya", () => {
     expect(actionLabel("return.create")).toBe("Retur")
     expect(actionLabel("lain.lagi")).toBe("lain.lagi")
-    expect(Object.keys(ACTION_LABEL)).toHaveLength(23)
+    expect(actionLabel("sale.price_below")).toBe("Harga jual di bawah harga produk")
+    expect(Object.keys(ACTION_LABEL)).toHaveLength(24)
   })
   it("jumlah halaman minimal 1", () => {
     expect(pageCount({ total: 0, per_page: 50 })).toBe(1)

@@ -2,11 +2,11 @@ package handlers
 
 import (
 	"fmt"
-	"log"
 	"net/http"
 	"slices"
 	"strings"
 
+	log "github.com/sirupsen/logrus"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
@@ -271,7 +271,7 @@ func (u *User) Update(w http.ResponseWriter, r *http.Request) {
 	storesChanged := in.StoreIDs != nil && user.Role != models.RoleOwner
 	if in.Password != "" || before.Role != user.Role || before.Active != user.Active || storesChanged {
 		if _, err := revokeSessions(u.DB, user.ID, u.OnRevoke); err != nil {
-			log.Printf("cabut sesi %s: %v", user.ID, err)
+			log.Errorf("cabut sesi %s: %v", user.ID, err)
 		}
 	}
 	storesNote := ""

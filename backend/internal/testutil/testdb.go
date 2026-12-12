@@ -27,6 +27,11 @@ func Open(t *testing.T, migrate bool) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { // tutup koneksi agar ratusan tes tidak melampaui max_connections Postgres
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
 	ms := database.Models()
 	for i := len(ms) - 1; i >= 0; i-- {
 		if err := db.Migrator().DropTable(ms[i]); err != nil {

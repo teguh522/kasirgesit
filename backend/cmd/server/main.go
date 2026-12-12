@@ -3,13 +3,15 @@ package main
 import (
 	"context"
 	"errors"
-	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	log "github.com/sirupsen/logrus"
+
+	"kasirgesit/internal/applog"
 	"kasirgesit/internal/audit"
 	"kasirgesit/internal/config"
 	"kasirgesit/internal/database"
@@ -29,12 +31,18 @@ func main() {
 		log.Fatal(err)
 	}
 	if loaded {
-		log.Print("konfigurasi dimuat dari .env")
+		log.Info("konfigurasi dimuat dari .env")
 	}
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatal(err)
 	}
+	closeLog, err := applog.Setup(cfg.LogFile)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer closeLog()
+	middleware.TrustProxyHeaders = cfg.TrustProxy
 	db, err := database.Connect(cfg)
 	if err != nil {
 		log.Fatalf("database: %v", err)
@@ -170,7 +178,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("kasirgesit berjalan di %s", srv.Addr)
+		log.Infof("kasirgesit berjalan di %s", srv.Addr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatal(err)
 		}

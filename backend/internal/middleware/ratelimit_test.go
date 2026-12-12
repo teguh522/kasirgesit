@@ -1,6 +1,7 @@
 package middleware_test
 
 import (
+	"github.com/golang-jwt/jwt/v5"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -46,5 +47,22 @@ func TestRateLimitUser_Disabled(t *testing.T) {
 		if rec := callFrom(h, tok, "10.0.0.1"); rec.Code != 200 {
 			t.Fatalf("nonaktif harus meloloskan semua: %d", rec.Code)
 		}
+	}
+}
+
+// Token tanpa exp ditolak (tahap 20), baik token tenant maupun platform.
+func TestAuth_RejectsTokenWithoutExpiry(t *testing.T) {
+	h := middleware.Chain(ok, middleware.Auth(secret))
+	c := tenantClaims(1, 1)
+	c.Subject = "u1"
+	noExp, err := jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := call(h, noExp); code != 401 {
+		t.Fatalf("token tanpa exp: %d, want 401", code)
+	}
+	if code, _ := call(h, token(t, tenantClaims(1, 1))); code != 200 {
+		t.Fatalf("token dengan exp tetap sah: %d", code)
 	}
 }

@@ -2,11 +2,10 @@ package audit
 
 import (
 	"context"
-	"log"
 	"time"
 
+	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
-
 )
 
 // pruneBatch: jumlah baris per perintah DELETE agar tabel tidak terkunci lama.
@@ -35,16 +34,16 @@ func Prune(db *gorm.DB, days int, now time.Time) (int64, error) {
 // StartPruner menjalankan Prune saat start lalu tiap 24 jam sampai ctx selesai.
 func StartPruner(ctx context.Context, db *gorm.DB, days int) {
 	if days <= 0 {
-		log.Print("pemangkasan log aktivitas nonaktif (ACTIVITY_RETENTION_DAYS=0)")
+		log.Info("pemangkasan log aktivitas nonaktif (ACTIVITY_RETENTION_DAYS=0)")
 		return
 	}
 	run := func() {
 		n, err := Prune(db, days, time.Now())
 		switch {
 		case err != nil:
-			log.Printf("pemangkasan log aktivitas gagal setelah %d baris: %v", n, err)
+			log.Errorf("pemangkasan log aktivitas gagal setelah %d baris: %v", n, err)
 		case n > 0:
-			log.Printf("pemangkasan log aktivitas: %d catatan lebih tua dari %d hari dihapus", n, days)
+			log.Infof("pemangkasan log aktivitas: %d catatan lebih tua dari %d hari dihapus", n, days)
 		}
 	}
 	go func() {
@@ -61,4 +60,3 @@ func StartPruner(ctx context.Context, db *gorm.DB, days int) {
 		}
 	}()
 }
-

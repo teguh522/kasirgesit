@@ -279,12 +279,16 @@ Error tingkat permintaan (tidak ada transaksi yang diproses): `400` body tidak v
 1. `id` berupa UUID; `receipt_no` 1–40 karakter; `sold_at` RFC3339.
 2. `cashier_id` adalah pengguna toko ini (aktif atau sudah dinonaktifkan). **Pengirim tidak harus kasir yang sama**: perangkat dipakai bergantian, jadi transaksi kasir A boleh dikirim saat kasir B login. Pengirim dicatat di `synced_by`.
 3. `shift_id` boleh `null` (transaksi lama) atau UUID shift yang **sudah ada di toko ini** (`"Shift tidak dikenal. Kirim shift lebih dulu."`). Klien wajib mengirim shift sebelum transaksinya.
-4. `items`: 1–200 baris. Tiap baris: `product_id` ada di toko ini (produk yang sudah dihapus tetap dikenali), `qty` 1–9999, `unit_price` dan `cost_price` ≥ 0, `name` tidak kosong, `0 ≤ discount ≤ qty × unit_price`, `line_total = qty × unit_price − discount`.
+4. `items`: 1–200 baris. Tiap baris: `product_id` ada di toko ini (produk yang sudah dihapus tetap dikenali), `qty` 1–9999, `unit_price` dan `cost_price` ≥ 0 (**`cost_price` dari klien diabaikan**: server memakai `products.cost_price` saat ini, tahap 20), `name` tidak kosong, `0 ≤ discount ≤ qty × unit_price`, `line_total = qty × unit_price − discount`.
 5. `subtotal = Σ line_total`; `0 ≤ discount ≤ subtotal`; `total = subtotal − discount`.
 6. `payments`: 1–3 baris, `method` ∈ `cash`|`qris`|`transfer`, `amount ≥ 0`, `Σ amount = total`.
 7. `paid ≥ total` dan `change = paid − total`. Bila tidak ada pembayaran `cash`: `paid = total` dan `change = 0`.
 8. Semua nilai uang ≤ 1.000.000.000.000.
 9. `receipt_no` belum dipakai transaksi lain di toko ini (`"Nomor struk sudah dipakai transaksi lain."`).
+
+### Harga dari server (tahap 20)
+- **`cost_price` per baris selalu diambil server** dari produk (klien hanya mengirimnya untuk kompatibilitas; nilainya tidak dipercaya), sehingga laba kotor tidak bisa dimanipulasi dari perangkat.
+- **`unit_price` tidak ditolak** (katalog offline bisa sedikit basi, dan diskon manual lewat kolom `discount` sah). Bila ada baris dengan `unit_price` **lebih rendah dari `products.sell_price` saat ini**, transaksi tetap `created` dan server mencatat **satu** peristiwa `sale.price_below` per transaksi di log aktivitas (maks 5 baris disebut). Owner dapat memeriksanya; penyebab bisa katalog perangkat belum diperbarui atau harga diubah di kasir.
 
 ### Efek `created`
 Dalam **satu transaksi database per transaksi penjualan**:
@@ -532,6 +536,7 @@ Response `200`:
 | `auth.login` | login berhasil (tahap 17) | alamat IP klien |
 | `auth.login_locked` | akun terkunci pembatas login (tahap 17): dicatat **sekali**, pada kegagalan ke-5, bukan tiap kegagalan | alamat IP klien; hanya bila pengguna dikenal |
 | `activity.export` | owner mengunduh log sebagai CSV (tahap 18) | jumlah baris |
+| `sale.price_below` | transaksi tersinkron memuat baris dengan harga jual di bawah harga produk saat ini (tahap 20); satu catatan per transaksi | nomor struk dan hingga 5 baris "nama (harga struk < harga produk)"; pelaku = pengirim (`synced_by`) |
 | `receipt.reprint` | struk dicetak ulang di perangkat (tahap 17) | nomor struk dan waktu cetak menurut perangkat; masuk lewat `POST /api/sync/activity` |
 | `user.create`, `user.update` | owner menambah/mengubah pengguna | peran, status aktif, toko, dan "sandi direset" bila sandi diganti |
 | `store.update` | admin mengubah profil toko | nama, alamat, catatan kaki |

@@ -51,6 +51,11 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
 	ms := database.Models()
 	for i := len(ms) - 1; i >= 0; i-- {
 		if err := db.Migrator().DropTable(ms[i]); err != nil {
@@ -87,8 +92,8 @@ func newEnv(t *testing.T) *env {
 	}
 	must(db.Model(&models.User{}).Where("id = ?", e.inactive).Update("active", false).Error)
 	for _, p := range []models.Product{
-		{ID: e.p1, StoreID: 1, Barcode: "111", Name: "Kopi", SellPrice: 18000, Stock: 10, Active: true},
-		{ID: e.p2, StoreID: 1, Barcode: "222", Name: "Roti", SellPrice: 16000, Stock: 5, Active: true},
+		{ID: e.p1, StoreID: 1, Barcode: "111", Name: "Kopi", CostPrice: 12000, SellPrice: 18000, Stock: 10, Active: true},
+		{ID: e.p2, StoreID: 1, Barcode: "222", Name: "Roti", CostPrice: 9000, SellPrice: 16000, Stock: 5, Active: true},
 		{ID: e.deleted, StoreID: 1, Barcode: "333", Name: "Lama", SellPrice: 1000, Stock: 3, Active: true},
 		{ID: e.other, StoreID: 2, Barcode: "111", Name: "Milik toko lain", SellPrice: 1000, Stock: 9, Active: true},
 	} {

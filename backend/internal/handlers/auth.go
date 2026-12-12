@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	log "github.com/sirupsen/logrus"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
@@ -132,6 +133,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if blocked, wait := a.guard.Blocked(account, ip); blocked {
+		log.WithFields(log.Fields{"account": account, "ip": ip}).Warn("login ditolak: bucket kegagalan akun habis (kemungkinan tebakan sandi dari banyak IP)")
 		middleware.RetryAfter(w, wait, "Terlalu banyak percobaan masuk ke akun ini. Tunggu sebentar lalu coba lagi.")
 		return
 	}
@@ -153,6 +155,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		a.guard.Fail(account)
 		// Hanya kegagalan yang mengunci akun (ke-5) dicatat, dan hanya bila pengguna dikenal.
 		if uerr == nil && !a.limiter.allow(key) {
+			log.WithFields(log.Fields{"account": account, "ip": ip}).Warn("akun terkunci 1 menit setelah 5 kali salah sandi")
 			audit.RecordAs(a.DB, audit.Actor{TenantID: u.TenantID, UserID: u.ID, Role: u.Role}, audit.Entry{
 				Action: audit.LoginLocked, EntityType: "user", EntityID: u.ID,
 				Summary: "Akun terkunci 1 menit setelah 5 kali salah sandi dari " + clientIP(r, a.TrustProxy) + ".",

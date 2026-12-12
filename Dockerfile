@@ -18,10 +18,12 @@ COPY --from=web /src/frontend/dist/ ./internal/web/dist/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/kasirgesit ./cmd/server
 
 FROM alpine:3.22
-RUN adduser -D -H -u 10001 kasirgesit
+RUN adduser -D -H -u 10001 kasirgesit \
+ && mkdir -p /var/log/kasirgesit && chown kasirgesit /var/log/kasirgesit
 COPY --from=build /out/kasirgesit /usr/local/bin/kasirgesit
 USER kasirgesit
 ENV PORT=8080
+ENV LOG_FILE=/var/log/kasirgesit/app.log
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -q -O /dev/null http://127.0.0.1:8080/api/health || exit 1

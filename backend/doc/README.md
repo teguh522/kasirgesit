@@ -45,6 +45,7 @@ Folder ini adalah **sumber kebenaran** untuk seluruh tim. Aturannya: **dokumenta
 | 17 | Log cetak ulang struk dan login | Selesai |
 | 18 | Pemangkasan dan ekspor log aktivitas | Selesai |
 | 19 | Pembatas laju dan pengerasan produksi | Selesai |
+| 20 | Integritas harga, token ber-exp, log sistem (logrus) | Selesai |
 
 ## Istilah
 

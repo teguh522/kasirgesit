@@ -2,10 +2,10 @@ package handlers
 
 import (
 	"fmt"
-	"log"
 	"net/http"
 	"strings"
 
+	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 
 	"kasirgesit/internal/audit"
@@ -148,7 +148,7 @@ func (p *Product) Import(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		log.Printf("import produk: %v", err)
+		log.Errorf("import produk: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "Gagal mengimpor produk. Tidak ada yang tersimpan. Coba lagi.")
 		return
 	}

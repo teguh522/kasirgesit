@@ -1,14 +1,15 @@
 package database
 
 import (
-	"log"
 	"time"
 
+	log "github.com/sirupsen/logrus"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
+	"kasirgesit/internal/applog"
 	"kasirgesit/internal/config"
 	"kasirgesit/internal/models"
 )
@@ -17,7 +18,7 @@ func Connect(cfg *config.Config) (*gorm.DB, error) {
 	db, err := gorm.Open(postgres.Open(cfg.DatabaseDSN), &gorm.Config{
 		TranslateError: true,
 		// Tanpa nilai parameter dan tanpa "record not found" di log (tahap 19): username, barcode, dll. tidak bocor.
-		Logger: logger.New(log.Default(), logger.Config{
+		Logger: logger.New(applog.GormWriter{}, logger.Config{
 			SlowThreshold:             500 * time.Millisecond,
 			LogLevel:                  logger.Warn,
 			IgnoreRecordNotFoundError: true,
@@ -66,7 +67,7 @@ func seed(db *gorm.DB, cfg *config.Config) error {
 		return nil
 	}
 	if cfg.PlatformAdminPassword == "" {
-		log.Print("peringatan: belum ada platform admin; isi PLATFORM_ADMIN_PASSWORD (minimal 12 karakter) untuk membuatnya")
+		log.Warn("belum ada platform admin; isi PLATFORM_ADMIN_PASSWORD (minimal 12 karakter) untuk membuatnya")
 		return nil
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(cfg.PlatformAdminPassword), bcrypt.DefaultCost)
@@ -77,6 +78,6 @@ func seed(db *gorm.DB, cfg *config.Config) error {
 	if err := db.Create(&pu).Error; err != nil {
 		return err
 	}
-	log.Printf("platform admin pertama dibuat: %s", pu.Username)
+	log.Infof("platform admin pertama dibuat: %s", pu.Username)
 	return nil
 }

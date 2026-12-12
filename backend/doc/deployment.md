@@ -73,6 +73,7 @@ Hal penting di konfigurasi itu (jangan dihapus, dan pertahankan bila certbot men
 | `PLATFORM_ADMIN_USERNAME` / `PLATFORM_ADMIN_PASSWORD` | disarankan (tahap 7) | platform admin pertama (sandi ≥ 12 karakter); dipakai sekali, saat belum ada platform admin. Bila kosong, server tetap jalan tetapi tanpa platform admin (konsol `/platform` tidak bisa dimasuki; tenant tetap bisa dibuat lewat `cmd/seed-tenant`); bila diisi kurang dari 12 karakter, server menolak start |
 | `ACTIVITY_RETENTION_DAYS` | tidak | masa simpan log aktivitas dalam hari (tahap 18); bawaan 183 (sekitar 6 bulan), `0` = tanpa batas. Catatan lebih tua dihapus otomatis tiap hari |
 | `RATE_USER_BURST` / `RATE_USER_PER_SEC` | tidak | token bucket per pengguna (tahap 19): kapasitas (bawaan 120) dan isi ulang per detik (bawaan 20); `0` = nonaktif. Rincian: [security.md](security.md#pembatas-laju-tahap-19) |
+| `LOG_FILE` | tidak | berkas log peringatan/galat (tahap 20). Compose mengisinya `/var/log/kasirgesit/app.log` di volume `applogs`; di luar Docker bawaannya `logs/app.log` relatif terhadap direktori kerja; `off` = hanya konsol |
 | `APP_PORT` | tidak | port `app` di `127.0.0.1` host (bawaan 8080); samakan dengan `proxy_pass` nginx |
 
 `DB_DSN`, `CORS_ORIGINS`, `PORT`, dan `TRUSTED_PROXY=true` diatur oleh `docker-compose.prod.yml`; tidak perlu diisi di `.env`.
@@ -114,7 +115,7 @@ Uji pemulihan secara berkala di server lain; backup yang tidak pernah dicoba pul
 ## Pemantauan sederhana
 
 - `GET /api/health` memeriksa koneksi database: `200 {"status":"ok"}` atau `503`. Dipakai `healthcheck` Docker dan bisa dipantau layanan uptime luar.
-- Log: `docker compose -f docker-compose.prod.yml logs -f app`.
+- Log konsol: `docker compose -f docker-compose.prod.yml logs -f app`. Log peringatan dan galat (logrus, tahap 20) juga ditulis ke berkas di volume `applogs`: `docker compose -f docker-compose.prod.yml exec app tail -n 100 /var/log/kasirgesit/app.log` (JSON per baris; dirotasi otomatis 20 MB x 5 cadangan, 30 hari, tanpa perlu `logrotate`).
 
 ## Catatan keamanan produksi
 

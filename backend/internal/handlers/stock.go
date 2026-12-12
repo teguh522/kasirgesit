@@ -3,10 +3,10 @@ package handlers
 import (
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"strings"
 
+	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 
 	"kasirgesit/internal/audit"
@@ -75,7 +75,7 @@ func (p *Product) Restock(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		httpx.Error(w, http.StatusNotFound, "Produk tidak ditemukan. Mungkin sudah dihapus. Muat ulang halaman.")
 	default:
-		log.Printf("restock: %v", err)
+		log.Errorf("restock: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "Gagal menyimpan barang masuk. Coba lagi.")
 	}
 }

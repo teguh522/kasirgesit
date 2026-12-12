@@ -4,11 +4,11 @@ package audit
 
 import (
 	"fmt"
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
 
+	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -41,13 +41,14 @@ const (
 	OpnameComplete = "opname.complete"
 	OpnameCancel   = "opname.cancel"
 	ReturnCreate   = "return.create"
+	SalePriceBelow = "sale.price_below"
 )
 
 // Labels dipakai klien dan tes; urutan tidak penting.
 var Actions = []string{
 	PasswordChange, LogoutAll, Login, LoginLocked, ReceiptReprint, ActivityExport, UserCreate, UserUpdate, StoreUpdate, BranchCreate, BranchUpdate,
 	ProductCreate, ProductUpdate, ProductDelete, ProductImport, ProductRestock,
-	POOrder, POReceive, POClose, POCancel, OpnameComplete, OpnameCancel, ReturnCreate,
+	POOrder, POReceive, POClose, POCancel, OpnameComplete, OpnameCancel, ReturnCreate, SalePriceBelow,
 }
 
 type Entry struct {
@@ -72,7 +73,7 @@ func Record(db *gorm.DB, r *http.Request, e Entry) {
 		Action: e.Action, EntityType: e.EntityType, EntityID: e.EntityID, Summary: e.Summary,
 	}
 	if err := db.Create(&row).Error; err != nil {
-		log.Printf("log aktivitas gagal ditulis (%s): %v", e.Action, err)
+		log.Errorf("log aktivitas gagal ditulis (%s): %v", e.Action, err)
 	}
 }
 
@@ -96,7 +97,7 @@ func RecordAs(db *gorm.DB, a Actor, e Entry, clientID *string) (bool, error) {
 	}
 	res := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
 	if res.Error != nil {
-		log.Printf("log aktivitas gagal ditulis (%s): %v", e.Action, res.Error)
+		log.Errorf("log aktivitas gagal ditulis (%s): %v", e.Action, res.Error)
 		return false, res.Error
 	}
 	return res.RowsAffected > 0, nil

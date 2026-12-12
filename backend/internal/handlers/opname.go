@@ -3,11 +3,11 @@ package handlers
 import (
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"strings"
 	"time"
 
+	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -87,7 +87,7 @@ func (h *StockOpnames) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		httpx.Error(w, http.StatusNotFound, "Opname tidak ditemukan. Muat ulang halaman lalu coba lagi.")
 	default:
-		log.Printf("stock-opnames: %v", err)
+		log.Errorf("stock-opnames: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
 	}
 }

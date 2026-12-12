@@ -2,6 +2,12 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-12 — Tahap 20: Integritas harga, token ber-exp, log sistem (Selesai)
+- `cost_price` penjualan kini selalu dari server; harga jual di bawah harga produk dicatat sebagai `sale.price_below` di log aktivitas (transaksi tetap diterima). Token tanpa `exp` ditolak. Log sistem memakai **logrus**: konsol + berkas `LOG_FILE` (Warn ke atas, JSON, dirotasi dengan lumberjack); semua `log.Printf` lama dialihkan dengan tingkat benar. Dependensi baru: `github.com/sirupsen/logrus`, `gopkg.in/natefinch/lumberjack.v2`. Env baru `LOG_FILE`; compose menambah volume `applogs`. Tanpa perubahan skema.
+- Dokumen diubah: api.md, security.md, deployment.md, dev-workflow.md, roadmap.md, README.md.
+- Diuji: `go vet`, `go test -p 1 ./...` (tes baru: HPP dari server walau klien berbohong, harga di bawah produk diterima dan dicatat satu kali per transaksi atas nama pengirim, duplikat tidak mencatat ulang, harga lebih tinggi tidak dicatat, token tanpa `exp` ditolak, `applog` hanya menulis Warn ke atas dengan izin 0600, level GORM), `tsc`, tes frontend, build, dan server nyata: 21 percobaan login dari IP berbeda menghasilkan peringatan di `LOG_FILE` (JSON) dan konsol. Penyesuaian tes: koneksi database tes kini ditutup tiap tes (sebelumnya melampaui `max_connections` Postgres saat jumlah tes bertambah); produk uji diberi harga modal. Belum diuji: volume `applogs` pada Docker nyata dan rotasi 20 MB.
+- Dampak: token lama tanpa `exp` tidak ada (semua token dibuat server dengan `exp`). Pasang ulang image (Dockerfile membuat folder log).
+
 ### 2026-12-12 — Tahap 19: Pembatas laju dan pengerasan produksi (Selesai)
 - Token bucket per pengguna (kunci `sub` token) untuk semua API terautentikasi, bucket kegagalan per `tenant|username` di login (IP yang pernah berhasil dikecualikan agar akun tidak bisa dikunci orang luar), `limit_req` per IP di nginx sebagai jaring pengaman longgar, `server_tokens off`, logger GORM tanpa nilai parameter, pembersihan berkala peta pembatas login. Env baru `RATE_USER_BURST` dan `RATE_USER_PER_SEC`. Jawaban `429` dari aplikasi memuat `Retry-After`. Tanpa perubahan skema.
 - Dokumen diubah: security.md, api.md, deployment.md, dev-workflow.md, roadmap.md, README.md.

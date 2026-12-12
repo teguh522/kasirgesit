@@ -20,6 +20,8 @@ type Config struct {
 	// ActivityRetentionDays: masa simpan log aktivitas (tahap 18). 0 = tanpa batas.
 	ActivityRetentionDays int
 	// RateUserBurst/RateUserPerSec: token bucket per pengguna (tahap 19). 0 pada salah satunya = nonaktif.
+	// LogFile: berkas log peringatan/galat logrus (tahap 20); "off" = hanya konsol.
+	LogFile        string
 	RateUserBurst  int
 	RateUserPerSec float64
 }
@@ -32,6 +34,7 @@ func Load() (*Config, error) {
 		PlatformAdminUsername: strings.ToLower(strings.TrimSpace(env("PLATFORM_ADMIN_USERNAME", "platform"))),
 		PlatformAdminPassword: os.Getenv("PLATFORM_ADMIN_PASSWORD"),
 		TrustProxy:            env("TRUSTED_PROXY", "false") == "true",
+		LogFile:               env("LOG_FILE", "logs/app.log"),
 	}
 	for o := range strings.SplitSeq(env("CORS_ORIGINS", "http://localhost:5173"), ",") {
 		if o = strings.TrimSpace(o); o != "" {

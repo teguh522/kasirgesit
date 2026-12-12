@@ -3,9 +3,10 @@ package middleware
 import (
 	"context"
 	"fmt"
-	"log"
 	"math"
+	"net"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 
 	"kasirgesit/internal/features"
@@ -65,7 +67,7 @@ func Auth(secret []byte) Func {
 			}
 			claims := &Claims{}
 			tok, err := jwt.ParseWithClaims(raw, claims, func(*jwt.Token) (any, error) { return secret, nil },
-				jwt.WithValidMethods([]string{"HS256"}), jwt.WithAudience(AudTenant))
+				jwt.WithValidMethods([]string{"HS256"}), jwt.WithAudience(AudTenant), jwt.WithExpirationRequired())
 			// Token lama (tanpa tid/aud) ditolak: pengguna harus masuk ulang dengan kode usaha.
 			if err != nil || !tok.Valid || claims.TenantID == 0 || claims.StoreID == 0 {
 				httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
@@ -86,7 +88,7 @@ func PlatformAuth(secret []byte, db *gorm.DB) Func {
 			var err error
 			if ok && raw != "" {
 				tok, err = jwt.ParseWithClaims(raw, claims, func(*jwt.Token) (any, error) { return secret, nil },
-					jwt.WithValidMethods([]string{"HS256"}), jwt.WithAudience(AudPlatform))
+					jwt.WithValidMethods([]string{"HS256"}), jwt.WithAudience(AudPlatform), jwt.WithExpirationRequired())
 			}
 			if !ok || err != nil || tok == nil || !tok.Valid || claims.Subject == "" {
 				httpx.Error(w, http.StatusUnauthorized, "Sesi berakhir. Silakan masuk lagi.")
@@ -219,7 +221,7 @@ func (g *TenantGuard) Middleware(next http.Handler) http.Handler {
 		}
 		us, err := g.userState(c.TenantID, c.Subject)
 		if err != nil {
-			log.Printf("tenant guard (pengguna): %v", err)
+			log.Errorf("tenant guard (pengguna): %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
 			return
 		}
@@ -230,7 +232,7 @@ func (g *TenantGuard) Middleware(next http.Handler) http.Handler {
 		snap, err := g.snapshot(c.TenantID, c.StoreID)
 		switch {
 		case err != nil:
-			log.Printf("tenant guard: %v", err)
+			log.Errorf("tenant guard: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
 			return
 		case snap.Status == "":
@@ -302,7 +304,17 @@ func Logging(next http.Handler) http.Handler {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(sw, r)
-		log.Printf("%s %s %d %s", r.Method, r.URL.Path, sw.status, time.Since(start).Round(time.Millisecond))
+		// Hanya metode, path (tanpa query), status, dan durasi: tanpa header, body, atau token.
+		e := log.WithFields(log.Fields{"method": r.Method, "path": r.URL.Path, "status": sw.status,
+			"ms": time.Since(start).Milliseconds(), "ip": remoteHost(r)})
+		switch {
+		case sw.status >= 500:
+			e.Error("permintaan gagal di server")
+		case sw.status == http.StatusTooManyRequests:
+			e.Warn("permintaan ditolak pembatas laju")
+		default:
+			e.Info("permintaan")
+		}
 	})
 }
 
@@ -310,7 +322,8 @@ func Recover(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
-				log.Printf("panic: %v", rec)
+				log.WithFields(log.Fields{"method": r.Method, "path": r.URL.Path, "stack": string(debug.Stack())}).
+					Errorf("panic: %v", rec)
 				httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
 			}
 		}()
@@ -358,4 +371,24 @@ func RateLimitUser(l *ratelimit.Limiter) Func {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// TrustProxyHeaders: ambil alamat klien dari entri terakhir X-Forwarded-For (sama dengan pembatas login;
+// hanya bila server di belakang proxy tepercaya). Diatur dari TRUSTED_PROXY di main.
+var TrustProxyHeaders bool
+
+// remoteHost: alamat klien untuk log sistem.
+func remoteHost(r *http.Request) string {
+	if TrustProxyHeaders {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
+				return ip
+			}
+		}
+	}
+	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return h
+	}
+	return r.RemoteAddr
 }

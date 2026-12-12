@@ -1,9 +1,10 @@
 package handlers
 
 import (
-	"log"
 	"net/http"
 	"time"
+
+	log "github.com/sirupsen/logrus"
 
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/middleware"
@@ -32,7 +33,7 @@ type stockItem struct {
 func (h *Report) Stock(w http.ResponseWriter, r *http.Request) {
 	loc, err := time.LoadLocation(reportTZ)
 	if err != nil {
-		log.Printf("report: zona waktu: %v", err)
+		log.Errorf("report: zona waktu: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
 		return
 	}
@@ -60,7 +61,7 @@ func (h *Report) Stock(w http.ResponseWriter, r *http.Request) {
 		) m ON m.product_id = p.id
 		WHERE p.store_id = ? AND p.active = true AND p.deleted_at IS NULL
 		ORDER BY CASE WHEN p.stock <= 0 THEN 0 WHEN p.stock <= p.min_stock THEN 1 ELSE 2 END, p.name`, store, start, end, store).Scan(&items).Error; err != nil {
-		log.Printf("report: stok: %v", err)
+		log.Errorf("report: stok: %v", err)
 		httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
 		return
 	}

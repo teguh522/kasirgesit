@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
+	log "github.com/sirupsen/logrus"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
@@ -60,6 +61,7 @@ func (p *Platform) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if blocked, wait := p.guard.Blocked(account, ip); blocked {
+		log.WithFields(log.Fields{"account": account, "ip": ip}).Warn("login platform ditolak: bucket kegagalan akun habis")
 		middleware.RetryAfter(w, wait, "Terlalu banyak percobaan masuk ke akun ini. Tunggu sebentar lalu coba lagi.")
 		return
 	}
@@ -72,6 +74,7 @@ func (p *Platform) Login(w http.ResponseWriter, r *http.Request) {
 	if bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) != nil || uerr != nil {
 		p.limiter.fail(key)
 		p.guard.Fail(account)
+		log.WithFields(log.Fields{"account": account, "ip": ip}).Warn("login platform gagal")
 		httpx.Error(w, http.StatusUnauthorized, "Nama pengguna atau kata sandi salah. Periksa lalu coba masuk lagi.")
 		return
 	}

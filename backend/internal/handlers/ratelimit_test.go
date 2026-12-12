@@ -44,4 +44,3 @@ func TestLogin_AccountBucketStopsIPRotationWithoutLockingOwner(t *testing.T) {
 		t.Fatalf("akun lain tidak boleh terdampak: %d", rec.Code)
 	}
 }
-

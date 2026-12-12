@@ -146,5 +146,12 @@ Aturan dan risiko yang diterima:
 - Log server tidak lagi memuat nilai parameter SQL (`ParameterizedQueries`) dan tidak mencatat "record not found" sebagai galat, agar username, barcode, dan data pelanggan tidak bocor ke log.
 - nginx: `server_tokens off` (versi tidak diumumkan). HSTS ditambahkan di blok 443 setelah certbot (lihat [deployment.md](deployment.md#nginx-dan-https)).
 
+## Integritas harga dan token (tahap 20)
+- **Harga modal tidak dipercaya dari klien:** `cost_price` baris penjualan diambil server dari produk, jadi laporan laba tidak bisa dimanipulasi dari perangkat. Harga jual dari klien tetap diterima (katalog offline bisa basi), tetapi harga **di bawah** harga produk saat ini dicatat ke log aktivitas (`sale.price_below`) agar owner bisa menelusurinya. Risiko yang tersisa: kasir yang menurunkan harga sedikit di bawah harga produk dan owner yang tidak membaca log.
+- **Token wajib punya `exp`:** `Auth` dan `PlatformAuth` menolak token tanpa waktu kedaluwarsa (`jwt.WithExpirationRequired`).
+
+## Log sistem (tahap 20)
+Peristiwa sistem ditulis dengan **logrus**: konsol (stdout, semua tingkat Info ke atas, terbaca lewat `docker compose logs`) dan **berkas** `LOG_FILE` (hanya **Warn, Error, Fatal, Panic**, format JSON satu baris per peristiwa, dirotasi otomatis: 20 MB, 5 cadangan, 30 hari, dikompres). Isi: galat database dan sinkron, panic (dengan stack trace), 5xx, `429` (pembatas laju), akun terkunci, kegagalan menulis log aktivitas, query lambat (> 500 ms). **Tidak boleh** memuat sandi, PIN, token, atau isi body; pesan memuat metode, path (tanpa query string), status, dan alamat IP. Ini terpisah dari log aktivitas pengguna (tabel `activity_logs`, tahap 15): log sistem untuk pengelola server, tidak bisa dibaca lewat aplikasi. Berkas dibuat dengan izin `0600` dan hanya bisa dibaca pemilik proses.
+
 ## Yang belum ada (catat sebelum dibangun)
 
