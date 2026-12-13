@@ -63,6 +63,30 @@ Hal penting di konfigurasi itu (jangan dihapus, dan pertahankan bila certbot men
 - `Host`, `X-Forwarded-Proto` diteruskan; `proxy_read_timeout` 60 detik; `client_max_body_size 2m` (impor CSV ≤ 1 MiB).
 - Cache **tidak** diatur di nginx: aplikasi sudah mengirim `Cache-Control` yang benar (`assets/*` immutable, `sw.js`/`index.html` no-cache). Jangan menambah `expires` atau `proxy_cache` pada `sw.js` dan `index.html`, karena PWA tidak akan memperbarui diri.
 
+### Cloudflare di depan nginx (tahap 19c)
+Bila domain memakai Cloudflare (proxy oranye), alamat yang tersambung ke nginx adalah **alamat Cloudflare**, bukan pengguna. Tanpa penanganan khusus, `limit_req` dan pembatas login per IP melihat semua pengguna sebagai segelintir IP yang sama. Pulihkan IP asli dari header `CF-Connecting-IP`, hanya dari alamat Cloudflare:
+
+```bash
+sudo bash scripts/cloudflare-realip.sh        # menulis /etc/nginx/conf.d/cloudflare-realip.conf dari daftar resmi Cloudflare
+sudo nginx -t && sudo systemctl reload nginx
+```
+Setelah itu `$remote_addr` di nginx = IP pengguna sebenarnya, sehingga `X-Forwarded-For $remote_addr` (dan pembatas login di aplikasi) benar kembali. Header `CF-Connecting-IP` hanya dipercaya bila sambungan datang dari rentang Cloudflare, jadi tidak bisa dipalsukan dari luar. Ulangi skrip bila Cloudflare mengubah rentangnya (jarang; boleh dijadwalkan bulanan lewat cron).
+
+**Wajib: tutup jalur langsung ke server.** Bila server masih bisa dijangkau langsung lewat IP-nya, penyerang melewati Cloudflare (dan WAF-nya). Izinkan port 80/443 **hanya dari rentang Cloudflare**, mis. dengan ufw:
+```bash
+for ip in $(curl -fsS https://www.cloudflare.com/ips-v4 https://www.cloudflare.com/ips-v6); do
+  sudo ufw allow from "$ip" to any port 80,443 proto tcp
+done
+```
+(dan jangan ada aturan `allow 80,443` untuk semua alamat). Untuk SSH tetap atur terpisah agar tidak terkunci.
+
+Pengaturan di dasbor Cloudflare:
+- **SSL/TLS: Full (strict)**, dengan sertifikat dari certbot di server (atau Cloudflare Origin CA). Jangan "Flexible" (Cloudflare ke server tanpa TLS).
+- **Cache Rule: Bypass cache** untuk `/api/*`, `/sw.js`, `/index.html`, dan `/manifest.webmanifest`. Cloudflare menyimpan berkas statis `.js` di edge secara bawaan; `sw.js` dan `index.html` yang basi membuat PWA tidak bisa memperbarui diri, dan jawaban API tidak boleh disimpan. `assets/*` (nama berhash, immutable) boleh di-cache.
+- Pembatasan laju di Cloudflare (bila ada) bersifat tambahan; batas per pengguna dan per akun tetap dijaga aplikasi.
+
+Memastikan IP benar: dari HP kasir buka situs, lalu `sudo tail /var/log/nginx/access.log`; IP di baris itu harus IP pengguna (bukan `104.x`/`172.x` milik Cloudflare). Untuk mengamati dampak batas laju sebelum menegakkannya, aktifkan sementara `limit_req_dry_run on;` di nginx.conf (baris komentar sudah tersedia): nginx hanya mencatat `limiting requests, dry run` di `error.log`. Respons `429` dari nginx **tidak** sampai ke aplikasi, jadi tidak ada di log logrus.
+
 ### Variabel `.env` (akar repositori)
 
 | Variabel | Wajib | Arti |

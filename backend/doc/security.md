@@ -75,7 +75,7 @@ Keluar (logout) menghapus token dan user sesi, tetapi **tidak** menghapus data l
 
 ## Transport
 
-Produksi wajib HTTPS (sertifikat dan blok TLS ditulis `certbot --nginx` di server; HSTS opsional ditambahkan di nginx; lihat [deployment.md](deployment.md)). Server menambah header `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, dan `Content-Security-Policy` ketat pada semua jawaban. Dengan `TRUSTED_PROXY=true` (hanya bila `app` tidak bisa dijangkau langsung dari internet) alamat klien untuk pembatas login diambil dari entri terakhir `X-Forwarded-For`, yang diatur nginx dengan `proxy_set_header X-Forwarded-For $remote_addr;`; tanpa itu dipakai alamat sambungan langsung. Service worker dan WebCrypto (`crypto.subtle`, dipakai login offline) hanya tersedia di konteks aman (HTTPS atau `localhost`).
+Produksi wajib HTTPS (sertifikat dan blok TLS ditulis `certbot --nginx` di server; HSTS opsional ditambahkan di nginx; lihat [deployment.md](deployment.md)). Server menambah header `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, dan `Content-Security-Policy` ketat pada semua jawaban. Dengan `TRUSTED_PROXY=true` (hanya bila `app` tidak bisa dijangkau langsung dari internet) alamat klien untuk pembatas login diambil dari entri terakhir `X-Forwarded-For`, yang diatur nginx dengan `proxy_set_header X-Forwarded-For $remote_addr;`; tanpa itu dipakai alamat sambungan langsung. Bila Cloudflare berada di depan nginx (tahap 19c), IP klien dipulihkan dari `CF-Connecting-IP` hanya untuk sambungan dari rentang Cloudflare (`scripts/cloudflare-realip.sh`), dan server wajib dikunci agar hanya menerima 80/443 dari rentang itu; selain itu pembatas per IP (nginx maupun login) menganggap semua pengguna satu IP, dan klien bisa melewati Cloudflare. Rincian: [deployment.md](deployment.md#cloudflare-di-depan-nginx-tahap-19c). Service worker dan WebCrypto (`crypto.subtle`, dipakai login offline) hanya tersedia di konteks aman (HTTPS atau `localhost`).
 
 ## Cetak ulang struk (tahap 5c)
 
@@ -152,6 +152,9 @@ Aturan dan risiko yang diterima:
 
 ## Log sistem (tahap 20)
 Peristiwa sistem ditulis dengan **logrus**: konsol (stdout, semua tingkat Info ke atas, terbaca lewat `docker compose logs`) dan **berkas** `LOG_FILE` (hanya **Warn, Error, Fatal, Panic**, format JSON satu baris per peristiwa, dirotasi otomatis: 20 MB, 5 cadangan, 30 hari, dikompres). Isi: galat database dan sinkron, panic (dengan stack trace), 5xx, `429` (pembatas laju), akun terkunci, kegagalan menulis log aktivitas, query lambat (> 500 ms). **Tidak boleh** memuat sandi, PIN, token, atau isi body; pesan memuat metode, path (tanpa query string), status, dan alamat IP. Ini terpisah dari log aktivitas pengguna (tabel `activity_logs`, tahap 15): log sistem untuk pengelola server, tidak bisa dibaca lewat aplikasi. Berkas dibuat dengan izin `0600` dan hanya bisa dibaca pemilik proses.
+
+## Pemeriksaan kerentanan dependensi
+Sebelum rilis jalankan `govulncheck ./...` di `backend/` dan `npm audit --omit=dev` di `frontend/`. Temuan di pustaka standar Go diperbaiki dengan menaikkan versi Go (`go.mod` dan `FROM golang:...` di Dockerfile), bukan `go get`. Pemeriksaan 2026-12-13: Go 1.27.4 memuat GO-2026-7052 dan GO-2026-7038 (dipanggil kode kita); diperbaiki dengan Go 1.27.5. Catat setiap temuan yang sengaja tidak diperbaiki di sini beserta alasannya.
 
 ## Yang belum ada (catat sebelum dibangun)
 

@@ -151,6 +151,7 @@ Hasil tinjauan OWASP sebelum produksi. Rancangan: [security.md](security.md#pemb
 
 - **19a Backend** (Selesai, 2026-12-12): token bucket (`internal/ratelimit`), middleware per pengguna, bucket per akun di login (dengan IP dikenal), pembersihan berkala peta pembatas lama, logger GORM tanpa nilai parameter, env `RATE_USER_BURST`/`RATE_USER_PER_SEC`, tes.
 - **19b nginx** (Selesai, 2026-12-12; sintaks lulus `nginx -t`, belum diuji di server nyata): `limit_req` per IP, `server_tokens off`, header proxy dipindah ke tingkat `server`.
+- **19c Cloudflare** (Selesai, 2026-12-13; skrip diuji dengan sumber lokal palsu, belum dengan Cloudflare dan server nyata): `scripts/cloudflare-realip.sh` (IP asli dari `CF-Connecting-IP`), panduan firewall, SSL Full (strict), dan aturan cache di deployment.md; `limit_req_dry_run` tersedia sebagai komentar untuk pilot.
 - Di luar tahap 19 (ditunda): kebijakan sandi lebih panjang (admin 12, PIN 6), pembatas terbagi untuk banyak instance (Redis).
 
 ## Tahap 20 — Integritas harga, token ber-exp, log sistem (Selesai)

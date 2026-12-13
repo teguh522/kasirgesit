@@ -2,6 +2,18 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-13 — Tahap 19c: Dukungan Cloudflare (Selesai)
+- Rencana memakai Cloudflare di depan nginx. Tanpa penanganan, `$remote_addr` adalah IP Cloudflare sehingga `limit_req` dan pembatas login per IP menganggap semua pengguna satu IP. Skrip baru `scripts/cloudflare-realip.sh` menulis `/etc/nginx/conf.d/cloudflare-realip.conf` (`set_real_ip_from` untuk rentang resmi Cloudflare, `real_ip_header CF-Connecting-IP`); `deploy/nginx.conf` memuat komentar `limit_req_dry_run` untuk pilot. Panduan firewall (hanya rentang Cloudflare), SSL Full (strict), dan Cache Rule bypass untuk `/api/*`, `/sw.js`, `/index.html`, `/manifest.webmanifest`. Tanpa perubahan kode aplikasi.
+- Dokumen diubah: deployment.md, security.md, roadmap.md.
+- Diuji: sintaks skrip (`bash -n`), pembuatan berkas dan penolakan data tidak valid dengan sumber lokal palsu, `nginx -t` dengan berkas hasil skrip di Docker. **Belum diuji:** Cloudflare dan server nyata (IP asli di `access.log`, firewall, aturan cache).
+- Dampak: jalankan skrip dan `nginx -t` sebelum reload; tanpa itu perilaku sama seperti sebelumnya.
+
+### 2026-12-13 — Perbaikan govulncheck: Go 1.27.5 (Selesai)
+- `govulncheck` menemukan dua kerentanan di pustaka standar Go 1.27.4 yang dipanggil kode kita: GO-2026-7052 (CPU berlebih di `net/http` HTTP/2 untuk trailer) dan GO-2026-7038 (memori berlebih saat dekode `encoding/json`, dipakai `httpx.Decode`). Keduanya diperbaiki di **Go 1.27.5**. Perubahan: `go 1.27.5` di `go.mod`, `FROM golang:1.27.5-alpine` di Dockerfile. Tanpa perubahan kode, skema, atau API.
+- Dokumen diubah: security.md (catatan pemeriksaan kerentanan).
+- Diuji: `govulncheck ./...` kini **"No vulnerabilities found"** (termasuk 4 temuan tidak terpanggil yang tadi tampil), `go vet`, `go test -p 1 ./...`, dan `go build` lulus di Go 1.27.5. Image Docker dengan `golang:1.27.5-alpine` belum dibangun di sini.
+- Dampak: image produksi harus dibangun ulang (`up -d --build`); mesin pengembang perlu Go 1.27.5 (otomatis diunduh `GOTOOLCHAIN=auto`, atau perbarui Go sistem).
+
 ### 2026-12-12 — Tahap 20: Integritas harga, token ber-exp, log sistem (Selesai)
 - `cost_price` penjualan kini selalu dari server; harga jual di bawah harga produk dicatat sebagai `sale.price_below` di log aktivitas (transaksi tetap diterima). Token tanpa `exp` ditolak. Log sistem memakai **logrus**: konsol + berkas `LOG_FILE` (Warn ke atas, JSON, dirotasi dengan lumberjack); semua `log.Printf` lama dialihkan dengan tingkat benar. Dependensi baru: `github.com/sirupsen/logrus`, `gopkg.in/natefinch/lumberjack.v2`. Env baru `LOG_FILE`; compose menambah volume `applogs`. Tanpa perubahan skema.
 - Dokumen diubah: api.md, security.md, deployment.md, dev-workflow.md, roadmap.md, README.md.
