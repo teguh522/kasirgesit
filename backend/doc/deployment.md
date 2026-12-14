@@ -1,6 +1,6 @@
 # Deployment produksi
 
-**Status: Selesai (tahap 6).** Cara menjalankan Kasirgesit di server (kasirgesit.com) dengan Docker Compose: satu binary Go yang menyajikan frontend, PostgreSQL, dan HTTPS otomatis.
+**Status: Selesai (tahap 6).** Cara menjalankan Kasirgesit di server (app.kasirgesit.com) dengan Docker Compose: satu binary Go yang menyajikan frontend, PostgreSQL, dan HTTPS otomatis.
 
 ## Susunan
 
@@ -48,7 +48,7 @@ Lalu pasang nginx dan HTTPS (lihat bagian berikut).
 
 ```bash
 sudo cp deploy/nginx.conf /etc/nginx/conf.d/kasirgesit.conf        # atau sites-available + symlink
-sudo sed -i 's/kasirgesit.com/DOMAINANDA/' /etc/nginx/conf.d/kasirgesit.conf    # bila domain berbeda
+sudo sed -i 's/app.kasirgesit.com/DOMAINANDA/' /etc/nginx/conf.d/kasirgesit.conf    # bila domain berbeda
 sudo nginx -t && sudo systemctl reload nginx
 curl -H "Host: DOMAINANDA" http://127.0.0.1/api/health                # {"status":"ok"} lewat nginx (HTTP)
 
@@ -91,13 +91,13 @@ Memastikan IP benar: dari HP kasir buka situs, lalu `sudo tail /var/log/nginx/ac
 
 | Variabel | Wajib | Arti |
 | --- | --- | --- |
-| `DOMAIN` | ya | nama domain (mis. `kasirgesit.com`); dipakai untuk `CORS_ORIGINS` (`https://DOMAIN`) |
+| `DOMAIN` | ya | nama domain tanpa `https://` (produksi: `app.kasirgesit.com`); dipakai untuk `CORS_ORIGINS` (`https://DOMAIN`) |
 | `POSTGRES_PASSWORD` | ya | sandi database. **Pakai heksadesimal** (`openssl rand -hex 24`): sandi dengan spasi atau tanda kutip merusak DSN |
 | `JWT_SECRET` | ya | ≥ 32 karakter acak (`openssl rand -hex 32`). Mengganti nilainya mengeluarkan semua pengguna (token lama tidak berlaku) |
 | `PLATFORM_ADMIN_USERNAME` / `PLATFORM_ADMIN_PASSWORD` | disarankan (tahap 7) | platform admin pertama (sandi ≥ 12 karakter); dipakai sekali, saat belum ada platform admin. Bila kosong, server tetap jalan tetapi tanpa platform admin (konsol `/platform` tidak bisa dimasuki; tenant tetap bisa dibuat lewat `cmd/seed-tenant`); bila diisi kurang dari 12 karakter, server menolak start |
 | `ACTIVITY_RETENTION_DAYS` | tidak | masa simpan log aktivitas dalam hari (tahap 18); bawaan 183 (sekitar 6 bulan), `0` = tanpa batas. Catatan lebih tua dihapus otomatis tiap hari |
 | `RATE_USER_BURST` / `RATE_USER_PER_SEC` | tidak | token bucket per pengguna (tahap 19): kapasitas (bawaan 120) dan isi ulang per detik (bawaan 20); `0` = nonaktif. Rincian: [security.md](security.md#pembatas-laju-tahap-19) |
-| `LOG_FILE` | tidak | berkas log peringatan/galat (tahap 20). Compose mengisinya `/var/log/kasirgesit/app.log` di volume `applogs`; di luar Docker bawaannya `logs/app.log` relatif terhadap direktori kerja; `off` = hanya konsol |
+| `LOG_FILE` | tidak | berkas log peringatan/galat (tahap 20). Di Docker, compose menetapkannya tetap ke `/var/log/kasirgesit/app.log` (di volume `applogs`) dan **tidak membaca `LOG_FILE` dari `.env`**; di luar Docker bawaannya `logs/app.log` relatif terhadap direktori kerja; `off` = hanya konsol |
 | `APP_PORT` | tidak | port `app` di `127.0.0.1` host (bawaan 8080); samakan dengan `proxy_pass` nginx |
 
 `DB_DSN`, `CORS_ORIGINS`, `PORT`, dan `TRUSTED_PROXY=true` diatur oleh `docker-compose.prod.yml`; tidak perlu diisi di `.env`.

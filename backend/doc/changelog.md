@@ -2,6 +2,16 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-14 — Meta SEO memakai domain utama (Selesai)
+- `canonical`, Open Graph, dan Twitter card di `frontend/index.html` kembali ke `https://kasirgesit.com/` (tidak lagi `app.`), karena aplikasi dilayani lewat beberapa subdomain. Hanya memengaruhi pratinjau tautan dan mesin pencari; tanpa perubahan kode. Dokumen: frontend.md. Bangun ulang image agar berlaku.
+
+### 2026-12-13 — Perbaikan nginx: limit_req_status duplikat (Selesai)
+- Di server dengan konfigurasi nginx lain, `limit_req_status 429;` di tingkat `http` (berkas `conf.d` dimuat di `http`) bentrok dengan direktif yang sudah ada: `[emerg] "limit_req_status" directive is duplicate`. Dipindah ke dalam blok `server` di `deploy/nginx.conf` (bersama komentar `limit_req_dry_run`), sehingga tidak bentrok dan nilai 429 berlaku hanya untuk situs ini. Direproduksi dan diverifikasi dengan `nginx -t` di Docker. Pasang ulang berkasnya di server lalu `nginx -t`.
+
+### 2026-12-13 — Domain produksi app.kasirgesit.com (Selesai)
+- Aplikasi dilayani di `app.kasirgesit.com`. Diubah: `DOMAIN` contoh di `.env.example`, `server_name` dan petunjuk certbot di `deploy/nginx.conf`, `canonical`/Open Graph/Twitter di `frontend/index.html`. Dokumen: deployment.md, frontend.md. Tanpa perubahan kode aplikasi.
+- Dampak: bangun ulang image agar `index.html` baru ikut tertanam. DNS: rekam `A`/`AAAA` (atau CNAME) untuk `app` mengarah ke server; sertifikat certbot untuk `app.kasirgesit.com`.
+
 ### 2026-12-13 — Tahap 19c: Dukungan Cloudflare (Selesai)
 - Rencana memakai Cloudflare di depan nginx. Tanpa penanganan, `$remote_addr` adalah IP Cloudflare sehingga `limit_req` dan pembatas login per IP menganggap semua pengguna satu IP. Skrip baru `scripts/cloudflare-realip.sh` menulis `/etc/nginx/conf.d/cloudflare-realip.conf` (`set_real_ip_from` untuk rentang resmi Cloudflare, `real_ip_header CF-Connecting-IP`); `deploy/nginx.conf` memuat komentar `limit_req_dry_run` untuk pilot. Panduan firewall (hanya rentang Cloudflare), SSL Full (strict), dan Cache Rule bypass untuk `/api/*`, `/sw.js`, `/index.html`, `/manifest.webmanifest`. Tanpa perubahan kode aplikasi.
 - Dokumen diubah: deployment.md, security.md, roadmap.md.
