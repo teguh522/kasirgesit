@@ -46,11 +46,36 @@ export interface TenantRow {
   max_users: number
   store_count: number
   user_count: number
+  /** Pengguna aktif: angka yang dibandingkan dengan max_users (tahap 23). */
+  active_user_count: number
+  /** Langganan (tahap 24): tanggal YYYY-MM-DD; kosong = tanpa batas. Status dihitung server. */
+  plan: "" | "monthly" | "yearly"
+  subscription_start: string
+  subscription_end: string
+  subscription_state: "none" | "active" | "expiring" | "grace" | "expired"
+  days_left: number | null
+}
+
+export interface TenantUser {
+  id: string
+  username: string
+  name: string
+  role: "owner" | "admin" | "cashier"
+  active: boolean
 }
 
 export interface TenantDetail extends TenantRow {
   stores: { id: number; name: string; active: boolean }[]
   features: string[]
+  users: TenantUser[]
+}
+
+/** Balasan reset sandi: sandi sementara hanya muncul sekali. */
+export interface ResetResult {
+  username: string
+  name: string
+  role: TenantUser["role"]
+  password: string
 }
 
 /** 0 = tanpa batas. */

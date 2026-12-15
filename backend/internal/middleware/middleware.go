@@ -241,6 +241,9 @@ func (g *TenantGuard) Middleware(next http.Handler) http.Handler {
 		case snap.Status != models.TenantActive:
 			httpx.Error(w, http.StatusForbidden, "Akun usaha Anda ditangguhkan. Hubungi Kasirgesit.")
 			return
+		case func() bool { s, _ := tenancy.SubscriptionState(snap.SubEnd, time.Now()); return s == tenancy.SubExpired }():
+			httpx.Error(w, http.StatusForbidden, tenancy.ExpiredMessage)
+			return
 		case !snap.StoreOK:
 			httpx.Error(w, http.StatusForbidden, "Toko ini tidak aktif atau tidak bisa diakses. Pilih toko lain atau hubungi pemilik usaha.")
 			return

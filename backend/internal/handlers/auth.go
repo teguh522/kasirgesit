@@ -84,6 +84,14 @@ type sessionResponse struct {
 	Stores        []storeBrief `json:"stores"`
 	ActiveStoreID uint         `json:"active_store_id"`
 	Features      []string     `json:"features"`
+	Subscription  subBrief     `json:"subscription"`
+}
+
+// subBrief = langganan tenant untuk banner di klien (tahap 24).
+type subBrief struct {
+	Plan  string `json:"plan"`
+	Start string `json:"start"`
+	End   string `json:"end"`
 }
 
 // buildSession menyusun jawaban sesi untuk pengguna dan toko aktif. ok=false bila pengguna
@@ -111,6 +119,7 @@ func (a *Auth) buildSession(u *models.User, t *models.Tenant, storeID uint) (*se
 	return &sessionResponse{
 		User: *u, Tenant: tenantBrief{ID: t.ID, Code: t.Code, Name: t.Name, BusinessType: t.BusinessType},
 		Stores: brief, ActiveStoreID: active, Features: feats,
+		Subscription: subBrief{Plan: t.Plan, Start: t.SubscriptionStart, End: t.SubscriptionEnd},
 	}, true, nil
 }
 
@@ -169,6 +178,10 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 
 	if t.Status != models.TenantActive {
 		httpx.Error(w, http.StatusForbidden, "Akun usaha Anda ditangguhkan. Hubungi Kasirgesit.")
+		return
+	}
+	if tenancy.SubscriptionBlocked(&t, time.Now()) {
+		httpx.Error(w, http.StatusForbidden, tenancy.ExpiredMessage)
 		return
 	}
 	sess, ok, err := a.buildSession(&u, &t, 0)
@@ -237,6 +250,10 @@ func (a *Auth) SwitchStore(w http.ResponseWriter, r *http.Request) {
 	}
 	if t.Status != models.TenantActive {
 		httpx.Error(w, http.StatusForbidden, "Akun usaha Anda ditangguhkan. Hubungi Kasirgesit.")
+		return
+	}
+	if tenancy.SubscriptionBlocked(&t, time.Now()) {
+		httpx.Error(w, http.StatusForbidden, tenancy.ExpiredMessage)
 		return
 	}
 	var n int64

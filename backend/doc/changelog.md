@@ -2,6 +2,19 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-18 — Barcode otomatis di form produk (Selesai)
+- Tombol **Buat otomatis** di kolom Barcode untuk barang tanpa barcode: EAN-13 berawalan 200 (pemakaian internal), angka acak, angka cek, dicek unik terhadap produk di perangkat. Hanya klien (`lib/barcode.ts`); server tidak berubah.
+- Dokumen diubah: frontend.md, api.md.
+
+### 2026-12-18 — Tahap 24: Masa aktif langganan (Selesai)
+- Hasil akhir: status dihitung server (`subscription_state`, `days_left`) dan klien (`lib/subscription.ts`); log `subscription.update` (label "Langganan diatur oleh pengelola"); `PUT` tenant tanpa field langganan tidak mengubahnya. Tes: `tenancy/subscription_test.go`, `handlers/subscription_test.go`, `lib/subscription.test.ts`. Belum diuji di browser.
+- Tenant punya paket (bulanan/tahunan), tanggal mulai, dan tanggal berakhir yang diatur di konsol platform (akhir terisi otomatis, bisa diubah, tombol Perpanjang, opsi Tanpa batas). Banner kuning H-7 sampai hari berakhir untuk semua pengguna usaha, penanda di daftar tenant; masa tenggang 3 hari (banner merah), setelah itu diblokir seperti ditangguhkan.
+- Dokumen diubah: api.md, data-model.md, security.md, frontend.md, offline-sync.md, roadmap.md, README.md.
+
+### 2026-12-17 — Tahap 23: Pengguna aktif dan reset sandi di konsol platform (Selesai)
+- Konsol platform menampilkan jumlah pengguna **aktif** (bukan semua) per tenant, rincian per peran, dan daftar pengguna. Tombol **Reset sandi** untuk owner, admin, atau kasir yang lupa: `POST /api/platform/tenants/{id}/users/{user_id}/reset-password` membuat sandi sementara acak, tampil sekali, mencabut semua sesi pengguna, dan tercatat di log aktivitas tenant (`auth.password_reset`). Tanpa tabel baru.
+- Dokumen diubah: api.md, security.md, frontend.md, roadmap.md, README.md.
+
 ### 2026-12-16 — Chip filter sejajar penuh di HP (Selesai)
 - Filter status PO (6 pilihan) membungkus tidak rata di HP. `Chips` di < 640px: 1-3 pilihan membagi lebar sama rata satu baris; 4 pilihan 2 kolom dan 5 atau lebih 3 kolom, semua berukuran sama dengan jarak sama (rata kiri-kanan); padding horizontal 8px di HP agar "Dibatalkan" muat. Akar masalah "chip di kiri": filter status berada langsung di baris flex sehingga lebarnya hanya selebar isi; kini `Chips` `max-sm:w-full`. Berlaku untuk semua chip (Pembelian, Rusak, Laporan, dst.). Hanya tampilan: `Chips.tsx`. Belum diperiksa di browser. Dokumen: frontend.md.
 

@@ -19,6 +19,8 @@ import (
 // Kunci tindakan (lihat tabel di doc/api.md).
 const (
 	PasswordChange       = "auth.password_change"
+	PasswordReset        = "auth.password_reset"
+	SubscriptionUpdate   = "subscription.update"
 	LogoutAll            = "auth.logout_all"
 	Login                = "auth.login"
 	LoginLocked          = "auth.login_locked"
@@ -50,7 +52,7 @@ const (
 
 // Labels dipakai klien dan tes; urutan tidak penting.
 var Actions = []string{
-	PasswordChange, LogoutAll, Login, LoginLocked, ReceiptReprint, ActivityExport, UserCreate, UserUpdate, StoreUpdate, BranchCreate, BranchUpdate,
+	PasswordChange, PasswordReset, SubscriptionUpdate, LogoutAll, Login, LoginLocked, ReceiptReprint, ActivityExport, UserCreate, UserUpdate, StoreUpdate, BranchCreate, BranchUpdate,
 	ProductCreate, ProductUpdate, ProductDelete, ProductImport, ProductRestock,
 	POOrder, POReceive, POClose, POCancel, OpnameComplete, OpnameCancel, ReturnCreate, SalePriceBelow, SupplierReturnCreate, WriteoffReport, WriteoffApprove, WriteoffReject,
 }

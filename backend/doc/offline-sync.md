@@ -177,6 +177,10 @@ Keduanya **hanya online dan khusus admin**, tidak ada antrean offline (seperti t
 
 Shift lebih dulu karena server menolak transaksi dengan `shift_id` yang belum dikenal. Pemetaan hasil sama dengan transaksi: `created`/`updated`/`duplicate` → `synced`; `rejected` → `failed` (+ `sync_error`, muncul di kartu Sinkronisasi dengan tombol "Coba kirim lagi"); `error`/jaringan → tetap `pending` dan berhenti. Bila `pushShifts` gagal karena jaringan, `pushSales` tidak dijalankan.
 
+## Masa langganan di sesi (tahap 24)
+
+`SessionInfo` (localStorage `kg.session`) menyimpan `subscription {plan, start, end}`; diperbarui saat login, ganti toko, dan `refreshSession` saat sinkron. Banner dihitung dari `end` dan tanggal perangkat sehingga bekerja offline. Penegakan tetap di server: bila usaha melewati masa tenggang, sinkron dan masuk ulang ditolak `403` dengan pesan perpanjangan; data di perangkat tetap aman dan terkirim setelah langganan diperpanjang.
+
 ## Antrean aktivitas (tahap 17)
 Tabel `activityQueue` (Dexie v2 di database toko): `{id uuid, type: "receipt.reprint", at (ISO, waktu perangkat), user_id, receipt_no, created_at}`. Saat struk dicetak ulang (Riwayat transaksi, tombol Cetak ulang) satu baris ditulis **sebelum** dialog cetak dibuka, offline pun bisa. `syncNow()` menambah langkah **terakhir**: kirim antrean (`POST /api/sync/activity`, ≤ 100 per permintaan, urut `created_at`); baris dengan hasil `created`, `duplicate`, atau `rejected` dihapus dari antrean (ditolak tidak diulang karena akan ditolak lagi); kegagalan jaringan atau server membiarkannya untuk dicoba lagi. Kegagalan langkah ini **tidak** menggagalkan sinkron transaksi (urutan transaksi, shift, dan tarik produk tidak berubah). Antrean dikirim memakai token pengguna yang sedang masuk; `user_id` di tiap baris tetap pelaku sebenarnya. Tidak ada batas ukuran antrean selain wajar (satu baris kecil per cetak ulang).
 

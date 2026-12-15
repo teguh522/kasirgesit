@@ -159,6 +159,7 @@ type Snapshot struct {
 	TenantID uint
 	StoreID  uint
 	Status   string // status tenant; kosong bila tenant tidak ada
+	SubEnd   string // tanggal berakhir langganan (tahap 24); kosong = tanpa batas
 	StoreOK  bool   // toko ada, aktif, dan milik tenant
 	Features map[string]bool
 	LoadedAt time.Time
@@ -168,13 +169,14 @@ type Snapshot struct {
 func Load(db *gorm.DB, tenantID, storeID uint) (*Snapshot, error) {
 	snap := &Snapshot{TenantID: tenantID, StoreID: storeID, Features: map[string]bool{}, LoadedAt: time.Now()}
 	var t models.Tenant
-	if err := db.Select("id", "status").Where("id = ?", tenantID).Limit(1).Find(&t).Error; err != nil {
+	if err := db.Select("id", "status", "subscription_end").Where("id = ?", tenantID).Limit(1).Find(&t).Error; err != nil {
 		return nil, err
 	}
 	if t.ID == 0 {
 		return snap, nil
 	}
 	snap.Status = t.Status
+	snap.SubEnd = t.SubscriptionEnd
 	var n int64
 	if err := db.Model(&models.Store{}).Where("id = ? AND tenant_id = ? AND active = ?", storeID, tenantID, true).Count(&n).Error; err != nil {
 		return nil, err

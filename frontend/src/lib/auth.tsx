@@ -46,7 +46,7 @@ function readJson<T>(key: string): T | null {
 }
 
 function toSession(r: SessionResponse): SessionInfo {
-  return { tenant: r.tenant, stores: r.stores, active_store_id: r.active_store_id, features: r.features }
+  return { tenant: r.tenant, stores: r.stores, active_store_id: r.active_store_id, features: r.features, subscription: r.subscription }
 }
 
 /** Buka database toko aktif dan simpan sesi. Dipanggil setiap sesi berubah. */

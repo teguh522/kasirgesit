@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react"
 import { NavLink, Outlet, useLocation } from "react-router-dom"
 import { useLiveQuery } from "dexie-react-hooks"
-import { BarChart3, CircleAlert, ClipboardCheck, Clock, LogOut, Moon, Package, PackageX, RefreshCw, Settings, ShoppingCart, Sun, Truck, Undo2 } from "lucide-react"
+import { BarChart3, CalendarClock, CircleAlert, ClipboardCheck, Clock, LogOut, Moon, Package, PackageX, RefreshCw, Settings, ShoppingCart, Sun, Truck, Undo2 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -10,6 +10,7 @@ import { ConnectionBadge } from "@/components/pos/StatusBadge"
 import { db } from "@/db/db"
 import { StoreSwitcher } from "@/components/pos/StoreSwitcher"
 import { useAuth } from "@/lib/auth"
+import { bannerInfo, todayLocal } from "@/lib/subscription"
 import { FEATURE, roleLabel } from "@/lib/features"
 import { useTheme } from "@/hooks/useTheme"
 import { readStoreProfile, useSync } from "@/sync/SyncProvider"
@@ -49,6 +50,7 @@ function NavItem({ item, bottom }: { item: NavEntry; bottom?: boolean }) {
 
 export function AppShell() {
   const { user, session, logout, needsOnlineLogin, isAdmin, has } = useAuth()
+  const sub = bannerInfo(session?.subscription, todayLocal())
   const multiStore = (session?.stores.length ?? 0) > 1
   const { online, syncing, lastError, syncNow } = useSync()
   const [theme, setTheme] = useTheme()
@@ -132,6 +134,19 @@ export function AppShell() {
       {lastError && online && !needsOnlineLogin && (
         <div role="alert" className="border-b bg-accent px-4 py-2 text-sm font-medium text-destructive lg:px-6">
           Sinkronisasi gagal: {lastError}
+        </div>
+      )}
+
+      {sub && (
+        <div
+          role="status"
+          className={cn(
+            "flex items-start gap-2 border-b px-4 py-2 text-sm font-medium lg:px-6",
+            sub.tone === "warning" ? "bg-warning-soft text-warning" : "bg-accent text-destructive",
+          )}
+        >
+          <CalendarClock className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>{sub.text}</span>
         </div>
       )}
 

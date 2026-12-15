@@ -13,7 +13,9 @@ import { useSync } from "@/sync/SyncProvider"
 
 const th = "py-2 pr-4 text-left text-xs font-semibold text-muted-foreground"
 const selectCls = "h-control w-full min-w-0 rounded-md border border-input bg-card px-3 text-[15px] outline-none"
-const roleLabel = (r: string) => (r === "owner" ? "Pemilik" : r === "admin" ? "Admin" : "Kasir")
+const roleLabel = (r: string) => (r === "owner" ? "Pemilik" : r === "admin" ? "Admin" : r === "platform" ? "Pengelola platform" : "Kasir")
+/** Pelaku tanpa nama: pengelola platform (tahap 23) atau pengguna yang sudah dihapus. */
+const actorName = (it: { user_name: string; role: string }) => it.user_name || (it.role === "platform" ? "Pengelola Kasirgesit" : "Pengguna dihapus")
 const when = (iso: string) =>
   new Date(iso).toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
 
@@ -172,7 +174,7 @@ export function Activity() {
                   <tr key={it.id} className="border-t align-top">
                     <td className="whitespace-nowrap py-2 pr-4 text-muted-foreground">{when(it.created_at)}</td>
                     <td className="py-2 pr-4">
-                      <span className="font-semibold">{it.user_name || "Pengguna dihapus"}</span>
+                      <span className="font-semibold">{actorName(it)}</span>
                       <span className="block text-xs text-muted-foreground">{roleLabel(it.role)} · {storeName(it.store_id)}</span>
                     </td>
                     <td className="whitespace-nowrap py-2 pr-4 font-semibold">{actionLabel(it.action)}</td>
@@ -190,7 +192,7 @@ export function Activity() {
                   </div>
                   <p className="mt-1 text-[15px]">{it.summary}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {it.user_name || "Pengguna dihapus"} ({roleLabel(it.role)}) · {storeName(it.store_id)}
+                    {actorName(it)} ({roleLabel(it.role)}) · {storeName(it.store_id)}
                   </p>
                 </li>
               ))}

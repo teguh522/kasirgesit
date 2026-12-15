@@ -37,6 +37,8 @@ export interface SessionInfo {
   stores: StoreBrief[]
   active_store_id: number
   features: string[]
+  /** Langganan usaha (tahap 24); tidak ada pada sesi lama. */
+  subscription?: { plan: "" | "monthly" | "yearly"; start: string; end: string }
 }
 
 /** Kredensial untuk login saat offline. Yang disimpan hanya hash PBKDF2, bukan kata sandi/PIN. */

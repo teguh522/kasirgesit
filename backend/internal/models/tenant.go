@@ -21,8 +21,12 @@ type Tenant struct {
 	Status       string    `gorm:"not null;default:active" json:"status"`
 	MaxStores    int       `gorm:"not null;default:1" json:"max_stores"` // 0 = tanpa batas
 	MaxUsers     int       `gorm:"not null;default:5" json:"max_users"`  // 0 = tanpa batas
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	// Langganan (tahap 24): tanggal YYYY-MM-DD zona Asia/Jakarta; kosong = tanpa batas.
+	Plan              string    `gorm:"not null;default:''" json:"plan"` // "" | monthly | yearly
+	SubscriptionStart string    `gorm:"not null;default:''" json:"subscription_start"`
+	SubscriptionEnd   string    `gorm:"not null;default:''" json:"subscription_end"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 // UserStore = akses pengguna (admin/kasir) ke toko. Owner tidak memakai tabel ini.

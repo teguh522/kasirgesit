@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom"
-import { ArrowLeft, CircleAlert, CircleCheck, CirclePause, LogOut, PauseCircle, Plus, Save } from "lucide-react"
+import { ArrowLeft, CalendarClock, CircleAlert, CircleCheck, CirclePause, Copy, KeyRound, LogOut, PauseCircle, Plus, Save } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -11,11 +11,15 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { DatePicker } from "@/components/pos/DatePicker"
+import { Chips } from "@/components/pos/Chips"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { LogoWordmark } from "@/components/pos/Logo"
 import { useOnline } from "@/hooks/useOnline"
-import { limitText, platformApi, platformToken, type PlatformFeature, type TenantDetail, type TenantRow } from "@/lib/platformApi"
+import { limitText, platformApi, platformToken, type PlatformFeature, type ResetResult, type TenantDetail, type TenantRow, type TenantUser } from "@/lib/platformApi"
+import { PLAN_LABEL, endOfPeriod, extend, formatDate, remainingText, todayLocal, type Plan } from "@/lib/subscription"
+import { activeByRole, resetWarning, userRoleText } from "@/lib/platformUsers"
 
 const ERR = "Terjadi gangguan. Coba lagi sebentar."
 
@@ -25,6 +29,20 @@ function StatusBadge({ status }: { status: TenantRow["status"] }) {
   ) : (
     <Badge variant="warning"><CirclePause aria-hidden /> Ditangguhkan</Badge>
   )
+}
+
+/** Penanda langganan dengan kata dan ikon (tidak hanya warna). Kosong bila tanpa batas atau masih panjang. */
+function SubscriptionBadge({ t }: { t: Pick<TenantRow, "subscription_state" | "days_left" | "subscription_end"> }) {
+  switch (t.subscription_state) {
+    case "expiring":
+      return <Badge variant="warning"><CalendarClock aria-hidden /> Berakhir {remainingText(t.days_left ?? 0)}</Badge>
+    case "grace":
+      return <Badge variant="danger"><CalendarClock aria-hidden /> Masa tenggang</Badge>
+    case "expired":
+      return <Badge variant="danger"><CalendarClock aria-hidden /> Langganan habis</Badge>
+    default:
+      return null
+  }
 }
 
 function Err({ text }: { text: string | null }) {
@@ -174,9 +192,10 @@ function TenantList({ onExpired }: { onExpired: () => void }) {
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{t.name}</p>
                     <p className="truncate text-sm text-muted-foreground">
-                      <span className="num">{t.code}</span> · {t.business_type} · {t.store_count} toko · {t.user_count} pengguna
+                      <span className="num">{t.code}</span> · {t.business_type} · {t.store_count} toko · {t.active_user_count} pengguna aktif
                     </p>
                   </div>
+                  <SubscriptionBadge t={t} />
                   <StatusBadge status={t.status} />
                 </CardContent>
               </Card>
@@ -186,6 +205,200 @@ function TenantList({ onExpired }: { onExpired: () => void }) {
       </ul>
       {creating && <CreateDialog onClose={() => setCreating(false)} onCreated={(t) => nav(`/platform/usaha/${t.id}`)} />}
     </div>
+  )
+}
+
+/** Daftar pengguna tenant dan reset sandi bagi yang lupa. Sandi sementara dibuat server dan tampil sekali. */
+function UsersCard({ t, onExpired }: { t: TenantDetail; onExpired: () => void }) {
+  const [target, setTarget] = useState<TenantUser | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [result, setResult] = useState<ResetResult | null>(null)
+
+  async function reset() {
+    if (!target) return
+    setBusy(true)
+    setError(null)
+    try {
+      setResult(await platformApi<ResetResult>(`/tenants/${t.id}/users/${target.id}/reset-password`, { method: "POST", onExpired }))
+      setTarget(null)
+    } catch (e) {
+      setTarget(null)
+      setError(e instanceof Error ? e.message : ERR)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success("Sandi sementara disalin.")
+    } catch {
+      toast.error("Tidak bisa menyalin otomatis. Salin dengan menyorot sandinya.")
+    }
+  }
+
+  return (
+    <>
+      <Card className="shadow-card">
+        <CardHeader><CardTitle className="text-lg font-bold">Pengguna</CardTitle></CardHeader>
+        <CardContent className="grid gap-3">
+          <Err text={error} />
+          {t.users.length === 0 ? (
+            <p className="text-muted-foreground">Belum ada pengguna.</p>
+          ) : (
+            <ul className="grid gap-2" aria-label="Daftar pengguna usaha">
+              {t.users.map((u) => (
+                <li key={u.id} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">{u.name}</p>
+                    <p className="truncate text-sm text-muted-foreground"><span className="num">{u.username}</span> · {userRoleText(u.role)}</p>
+                  </div>
+                  {u.active ? <Badge variant="success"><CircleCheck aria-hidden /> Aktif</Badge> : <Badge variant="warning"><CirclePause aria-hidden /> Nonaktif</Badge>}
+                  <Button variant="secondary" disabled={!u.active || busy} title={u.active ? undefined : "Pengguna nonaktif. Aktifkan dulu lewat halaman Pengguna milik pemilik usaha."} onClick={() => setTarget(u)}>
+                    <KeyRound strokeWidth={1.75} /> Reset sandi
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <AlertDialog open={target !== null} onOpenChange={(o) => !o && !busy && setTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Atur ulang {target?.role === "cashier" ? "PIN" : "sandi"} {target?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>{target ? resetWarning(target) : ""}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Batal</AlertDialogCancel>
+            <Button variant="destructive" disabled={busy} onClick={() => void reset()}><KeyRound strokeWidth={1.75} /> {busy ? "Mengatur ulang..." : "Reset sandi"}</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={result !== null} onOpenChange={() => {}}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{result?.role === "cashier" ? "PIN" : "Sandi"} sementara untuk {result?.name}</AlertDialogTitle>
+            <AlertDialogDescription>
+              Nama pengguna <span className="num font-semibold text-foreground">{result?.username}</span> ({result ? userRoleText(result.role) : ""}). Sandi ini hanya tampil sekali. Berikan ke pengguna lewat jalur yang aman, lalu minta mereka menggantinya di Pengaturan setelah masuk.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <p className="num rounded-md border bg-muted px-4 py-3 text-center text-2xl font-extrabold tracking-wider select-all" data-testid="temp-password">{result?.password}</p>
+          <AlertDialogFooter>
+            <Button variant="secondary" onClick={() => result && void copy(result.password)}><Copy strokeWidth={1.75} /> Salin</Button>
+            <Button onClick={() => setResult(null)}>Sudah saya catat, tutup</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}
+
+function SubscriptionCard({ t, onExpired, onSaved }: { t: TenantDetail; onExpired: () => void; onSaved: (d: TenantDetail) => void }) {
+  const [plan, setPlan] = useState<Plan>(t.plan)
+  const [start, setStart] = useState(t.subscription_start)
+  const [end, setEnd] = useState(t.subscription_end)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setPlan(t.plan)
+    setStart(t.subscription_start)
+    setEnd(t.subscription_end)
+  }, [t.plan, t.subscription_start, t.subscription_end])
+
+  function changePlan(p: Plan) {
+    setPlan(p)
+    if (!p) {
+      setStart("")
+      setEnd("")
+      return
+    }
+    const s = start || todayLocal()
+    setStart(s)
+    setEnd(endOfPeriod(s, p))
+  }
+  function changeStart(s: string) {
+    setStart(s)
+    if (plan && s) setEnd(endOfPeriod(s, plan))
+  }
+  function renew() {
+    const r = extend(plan, start, end, todayLocal())
+    setStart(r.start)
+    setEnd(r.end)
+  }
+  async function save() {
+    setBusy(true)
+    setError(null)
+    try {
+      const d = await platformApi<TenantDetail>(`/tenants/${t.id}`, {
+        method: "PUT",
+        onExpired,
+        json: { name: t.name, status: t.status, max_stores: t.max_stores, max_users: t.max_users, plan, subscription_start: start, subscription_end: end },
+      })
+      onSaved(d)
+      toast.success("Langganan disimpan.")
+    } catch (e) {
+      setError(e instanceof Error ? e.message : ERR)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const dirty = plan !== t.plan || start !== t.subscription_start || end !== t.subscription_end
+  return (
+    <Card className="shadow-card">
+      <CardHeader>
+        <div className="flex flex-wrap items-center gap-2">
+          <CardTitle className="text-lg font-bold">Langganan</CardTitle>
+          <SubscriptionBadge t={t} />
+        </div>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <Err text={error} />
+        {t.subscription_end && t.days_left !== null && (
+          <p className="text-sm text-muted-foreground">
+            {t.days_left >= 0
+              ? `Berakhir ${formatDate(t.subscription_end)} (${t.days_left === 0 ? "hari ini" : `${t.days_left} hari lagi`}).`
+              : `Berakhir ${formatDate(t.subscription_end)} (${-t.days_left} hari lalu). Masa tenggang 3 hari, setelah itu usaha tidak bisa dipakai.`}
+          </p>
+        )}
+        <div className="grid gap-1.5">
+          <Label>Paket</Label>
+          <Chips<Plan>
+            label="Paket langganan"
+            value={plan}
+            onChange={changePlan}
+            options={(["", "monthly", "yearly"] as Plan[]).map((p) => ({ id: p, label: PLAN_LABEL[p] }))}
+          />
+        </div>
+        {plan && (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="sub-start">Mulai</Label>
+                <DatePicker className="w-full" id="sub-start" value={start} onChange={changeStart} />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="sub-end">Berakhir</Label>
+                <DatePicker className="w-full" id="sub-end" value={end} min={start || undefined} onChange={setEnd} />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">Tanggal berakhir terisi otomatis dari paket dan tanggal mulai; bisa diubah. Hari berakhir masih termasuk masa berlaku.</p>
+          </>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={busy || !dirty} onClick={() => void save()}><Save strokeWidth={1.75} /> {busy ? "Menyimpan..." : "Simpan langganan"}</Button>
+          {plan && (
+            <Button variant="secondary" disabled={busy} onClick={renew}><CalendarClock strokeWidth={1.75} /> Perpanjang 1 {plan === "yearly" ? "tahun" : "bulan"}</Button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -252,8 +465,9 @@ function TenantPage({ onExpired }: { onExpired: () => void }) {
         <StatusBadge status={t.status} />
       </div>
       <p className="text-sm text-muted-foreground">
-        Kode usaha <span className="num font-semibold text-foreground">{t.code}</span> · jenis {t.business_type} · {limitText(t.store_count, t.max_stores)} toko · {limitText(t.user_count, t.max_users)} pengguna
+        Kode usaha <span className="num font-semibold text-foreground">{t.code}</span> · jenis {t.business_type} · {limitText(t.store_count, t.max_stores)} toko · {limitText(t.active_user_count, t.max_users)} pengguna aktif
       </p>
+      <p className="text-sm text-muted-foreground">{activeByRole(t.users)}. Total akun {t.user_count}, termasuk yang nonaktif.</p>
       <Err text={error} />
 
       <Card className="shadow-card">
@@ -286,6 +500,8 @@ function TenantPage({ onExpired }: { onExpired: () => void }) {
         </CardContent>
       </Card>
 
+      <SubscriptionCard t={t} onExpired={onExpired} onSaved={apply} />
+
       <Card className="shadow-card">
         <CardHeader><CardTitle className="text-lg font-bold">Modul</CardTitle></CardHeader>
         <CardContent className="grid gap-5">
@@ -311,6 +527,8 @@ function TenantPage({ onExpired }: { onExpired: () => void }) {
           ))}
         </CardContent>
       </Card>
+
+      <UsersCard t={t} onExpired={onExpired} />
 
       <Card className="shadow-card">
         <CardHeader><CardTitle className="text-lg font-bold">Toko</CardTitle></CardHeader>

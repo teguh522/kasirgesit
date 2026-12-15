@@ -23,6 +23,8 @@ export interface ActivityPage {
 
 export const ACTION_LABEL: Record<string, string> = {
   "auth.password_change": "Ganti sandi",
+  "auth.password_reset": "Reset sandi oleh pengelola",
+  "subscription.update": "Langganan diatur oleh pengelola",
   "auth.logout_all": "Keluar dari semua perangkat",
   "auth.login": "Masuk",
   "auth.login_locked": "Akun terkunci",

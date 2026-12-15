@@ -170,6 +170,7 @@ func main() {
 	handle("GET /api/platform/tenants/{id}", platform.GetTenant, platformAuth)
 	handle("PUT /api/platform/tenants/{id}", platform.UpdateTenant, platformAuth)
 	handle("PUT /api/platform/tenants/{id}/features", platform.SetTenantFeatures, platformAuth)
+	handle("POST /api/platform/tenants/{id}/users/{user_id}/reset-password", platform.ResetUserPassword, platformAuth)
 
 	// Rute API yang tidak ada (atau metode salah) = JSON 404; jalur lain dilayani frontend tertanam.
 	handle("/api/", func(w http.ResponseWriter, r *http.Request) {

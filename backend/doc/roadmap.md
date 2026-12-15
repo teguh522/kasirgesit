@@ -179,6 +179,15 @@ Keputusan pengguna: **kasir melapor, admin menyetujui**; kerugian tampil di **la
 - **22b Frontend** (Selesai): Dexie v3 `writeoffQueue`, `sync/writeoffs.ts`, form lapor di Produk, halaman `/rusak`, kartu dan kolom di laporan (tampilan, cetak, CSV), label log.
 - Di luar tahap 22 (ditunda): persetujuan oleh orang berbeda dari pelapor, foto bukti, batas kedaluwarsa per produk dan peringatan otomatis, pemusnahan massal, pembatalan persetujuan.
 
+## Tahap 23 — Pengguna aktif dan reset sandi di konsol platform (Selesai)
+Platform admin melihat jumlah pengguna **aktif** per tenant dan bisa mengatur ulang sandi owner, admin, atau kasir yang lupa. Rancangan: [api.md](api.md#post-apiplatformtenantsidusersuser_idreset-password-tahap-23), [security.md](security.md#reset-sandi-oleh-platform-tahap-23), [frontend.md](frontend.md#konsol-platform-platform).
+
+Keputusan: sandi sementara **dibuat server** dan tampil sekali (platform admin tidak mengetik sandi pengguna); semua sesi pengguna dicabut; dicatat di log aktivitas tenant.
+
+- **23a Backend** (Selesai): `active_user_count` di daftar dan detail tenant, `users` di detail, `POST /api/platform/tenants/{id}/users/{user_id}/reset-password`, tindakan log `auth.password_reset`, tes.
+- **23b Frontend** (Selesai): jumlah pengguna aktif dan rincian peran, kartu Pengguna, tombol Reset sandi, dialog hasil dengan Salin, label log.
+- Di luar tahap 23 (ditunda): paksa ganti sandi saat masuk pertama, tautan reset mandiri ("lupa sandi" lewat WhatsApp/email), mengosongkan pembatas login akun yang terkunci.
+
 ## Sebelum dipakai di toko (belum terverifikasi)
 Bukan fitur baru; semuanya belum pernah dicoba di lingkungan nyata. Centang di sini setelah dicoba dan catat hasilnya.
 - [ ] **Pemindai barcode USB**: scan di layar Kasir dan Produk, termasuk barcode yang tidak ditemukan.
@@ -205,3 +214,12 @@ Urutan menurut manfaat untuk toko dan seberapa mungkin dibutuhkan; belum dijadwa
 | (masuk Tahap 7) | **Multi-cabang** | Dikerjakan sebagai bagian multi-tenant tahap 7. Laporan gabungan lintas cabang dan katalog bersama tetap ditunda. |
 
 Catatan: pencabutan token/sesi dikerjakan di Tahap 16.
+
+## Tahap 24 — Masa aktif langganan (Selesai)
+Usaha bisa berlangganan bulanan atau tahunan dengan tanggal mulai dan berakhir yang diatur platform admin. Rancangan: [api.md](api.md#put-apiplatformtenantsid), [data-model.md](data-model.md), [security.md](security.md#isolasi-tenant-tahap-7), [frontend.md](frontend.md#masa-aktif-langganan-tahap-24).
+
+Keputusan: masa tenggang 3 hari setelah berakhir (banner merah, masih bisa dipakai), lewat itu diperlakukan seperti ditangguhkan; banner kuning H-7 untuk semua pengguna usaha dan penanda di daftar konsol platform; tanggal berakhir terisi otomatis dari paket + tanggal mulai tetapi bisa diubah; tombol Perpanjang; opsi Tanpa batas.
+
+- **24a Backend:** kolom `plan/subscription_start/subscription_end`, status langganan, penegakan di `TenantGuard`/login/ganti toko, `PUT` tenant, sesi, log `subscription.update`, tes.
+- **24b Frontend:** `lib/subscription.ts`, `SubscriptionBanner`, kartu Langganan dan penanda daftar di konsol platform.
+- Di luar tahap 24 (ditunda): tagihan dan pembayaran otomatis, notifikasi email/WhatsApp, perpanjangan mandiri oleh owner, mengisi langganan saat membuat tenant.

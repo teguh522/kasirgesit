@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react"
-import { CircleAlert } from "lucide-react"
+import { CircleAlert, Wand2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { api } from "@/lib/api"
+import { generateBarcode } from "@/lib/barcode"
 import { db, type Product } from "@/db/db"
 import { loadPendingMap } from "@/db/sales"
 import { applyPendingStock } from "@/db/stock"
@@ -54,6 +55,11 @@ export function ProductForm({ product, categories, onClose, onSaved }: Props) {
   const [busy, setBusy] = useState(false)
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((p) => ({ ...p, [k]: v }))
 
+  async function autoBarcode() {
+    const all = await db.products.toArray()
+    set("barcode", generateBarcode(new Set(all.map((p) => p.barcode))))
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     setError(null)
@@ -89,7 +95,13 @@ export function ProductForm({ product, categories, onClose, onSaved }: Props) {
         <form onSubmit={submit} className="grid gap-4" noValidate>
           <div className="grid gap-1.5">
             <Label htmlFor="p-barcode">Barcode</Label>
-            <Input id="p-barcode" value={f.barcode} onChange={(e) => set("barcode", e.target.value)} autoFocus inputMode="numeric" />
+            <div className="flex gap-2">
+              <Input id="p-barcode" className="min-w-0 flex-1" value={f.barcode} onChange={(e) => set("barcode", e.target.value)} autoFocus inputMode="numeric" />
+              <Button type="button" variant="secondary" onClick={() => void autoBarcode()}>
+                <Wand2 strokeWidth={1.75} /> Buat otomatis
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">Barang tanpa barcode? Tekan Buat otomatis.</p>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="p-name">Nama produk</Label>

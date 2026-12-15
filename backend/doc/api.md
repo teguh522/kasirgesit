@@ -85,6 +85,7 @@ Semua data dibatasi ke `store_id` (toko aktif) dari token; klien tidak pernah me
 | GET | `/api/platform/tenants/{id}` | platform | Ada |
 | PUT | `/api/platform/tenants/{id}` | platform | Ada |
 | PUT | `/api/platform/tenants/{id}/features` | platform | Ada |
+| POST | `/api/platform/tenants/{id}/users/{user_id}/reset-password` | platform | Selesai (tahap 23) |
 
 ## Detail
 
@@ -158,7 +159,7 @@ Response: array produk.
 Body: `barcode`*, `name`*, `category` (dirapikan server, lihat bawah), `unit` (default `pcs`), `cost_price`, `sell_price`, `stock`, `min_stock`, `active`.
 
 **Kategori dirapikan (tahap 14):** pada tambah, ubah, dan impor produk, `category` dibersihkan (spasi tepi dibuang, spasi ganda jadi satu). Bila produk lain di toko yang sama (belum dihapus) sudah memakai kategori yang sama tanpa membedakan huruf besar/kecil, ejaan yang paling banyak dipakai di sana dipakai, sehingga "makanan", "MAKANAN", dan "Makanan" tidak lagi menjadi tiga kategori. Respons memuat nilai akhir yang tersimpan. Pada impor, baris dalam satu berkas juga diseragamkan (ejaan pertama menang).
-`*` wajib. Harga dan stok minimum tidak boleh minus. `409` bila barcode sudah dipakai produk aktif di toko yang sama.
+Barcode boleh dibuat otomatis oleh klien (EAN-13 berawalan `200`); server memperlakukannya seperti barcode biasa. `*` wajib. Harga dan stok minimum tidak boleh minus. `409` bila barcode sudah dipakai produk aktif di toko yang sama.
 
 ### PUT /api/products/{id} (admin)
 **Mengganti seluruh data**: field yang tidak dikirim kembali ke nilai awal (mis. `cost_price` menjadi 0). Validasi sama dengan POST.
@@ -222,16 +223,19 @@ Hanya untuk pengelola Kasirgesit (`platform_users`). Token `aud = platform`; tok
 Katalog fitur dan preset dari kode: `{"features":[{"key","label","description","group","core":false}], "presets":{"retail":["inventory.restock",...],"restaurant":[]}}`. Fitur inti (`core: true`) tidak bisa dimatikan.
 
 ### GET /api/platform/tenants
-Array tenant: `{id, code, name, business_type, status, max_stores, max_users, store_count, user_count, created_at}`.
+Array tenant: `{id, code, name, business_type, status, max_stores, max_users, store_count, user_count, active_user_count, created_at}`. `user_count` = semua pengguna (termasuk nonaktif); **`active_user_count`** (tahap 23) = pengguna dengan `active = true`, yaitu angka yang dibandingkan dengan `max_users` (batas pengguna hanya menghitung yang aktif).
 
 ### POST /api/platform/tenants → 201
 Membuat tenant, toko pertama, owner, dan fitur dari preset, dalam satu transaksi database. Body: `code`* (huruf kecil `a-z0-9-`, 3-30), `name`*, `business_type`* (`retail`; `restaurant` ditolak `422` sampai modulnya ada), `store_name` (bawaan = `name`), `owner_username`*, `owner_name`*, `owner_password`* (≥ 8 karakter), `max_stores`, `max_users` (bawaan 1 dan 5). `409` bila `code` sudah dipakai. Response: tenant seperti di daftar.
 
 ### GET /api/platform/tenants/{id}
-Tenant + `stores` (id, name, active) + `features` (kunci yang aktif).
+Tenant + `stores` (id, name, active) + `features` (kunci yang aktif) + (tahap 23) `users`: daftar pengguna tenant `{id, username, name, role, active}` urut peran (`owner`, `admin`, `cashier`) lalu nama. Tanpa hash sandi dan tanpa data transaksi; hanya akun.
+
+### POST /api/platform/tenants/{id}/users/{user_id}/reset-password (tahap 23)
+Mengatur ulang sandi pengguna tenant yang lupa sandi (owner, admin, atau kasir). Tanpa body. Server membuat **sandi sementara acak** (`crypto/rand`): owner/admin 12 karakter dari huruf dan angka tanpa yang mirip (tanpa `0 O 1 l I`), kasir PIN 6 angka. Dalam satu transaksi: simpan hash bcrypt, naikkan `token_version` (semua sesi pengguna itu dicabut) dan kosongkan cache `TenantGuard`. Balasan `200 {"username","name","role","password"}` dengan `Cache-Control: no-store`; **sandi hanya muncul di balasan ini** dan tidak disimpan atau dicatat di log mana pun. `404` bila tenant atau pengguna tidak ada atau pengguna bukan milik tenant itu; `409` bila pengguna nonaktif ("Aktifkan dulu lewat halaman Pengguna milik owner."). Tenant yang ditangguhkan tetap boleh. Dicatat di log aktivitas tenant (`auth.password_reset`, tingkat usaha, pelaku = id pengelola platform dengan peran `platform`).
 
 ### PUT /api/platform/tenants/{id}
-Body: `name`, `status` (`active`|`suspended`), `max_stores`, `max_users`. `business_type` tidak bisa diubah setelah dibuat (mengubah jenis usaha berarti mengganti set fitur; lakukan lewat daftar fitur). Menangguhkan tenant berlaku paling lambat 30 detik di semua perangkatnya.
+Body: `name`, `status` (`active`|`suspended`), `max_stores`, `max_users`, dan (tahap 24, opsional; field yang tidak dikirim tidak diubah) `plan` (`""`|`monthly`|`yearly`), `subscription_start`, `subscription_end` (`YYYY-MM-DD`). Validasi: bila `plan` kosong kedua tanggal harus kosong (tanpa batas); bila `plan` diisi kedua tanggal wajib, format valid, dan akhir >= mulai (`422`). Dicatat di log aktivitas (`subscription.update`). Daftar dan detail tenant memuat `plan`, `subscription_start`, `subscription_end`, `subscription_state` (`none`|`active`|`expiring`|`grace`|`expired`) dan `days_left` (null bila tanpa batas). Aturan status: `days_left` = akhir - hari ini (Asia/Jakarta); > 7 `active`; 0..7 `expiring` (banner kuning); -1..-3 `grace` (masa tenggang 3 hari, masih bisa dipakai, banner merah); < -3 `expired` (ditolak `403` "Masa langganan usaha Anda sudah habis. Hubungi Kasirgesit untuk perpanjangan." di semua endpoint tenant dan login). Sesi (`login`, `switch-store`, `GET /api/me`) memuat `subscription {plan, start, end}`. `business_type` tidak bisa diubah setelah dibuat (mengubah jenis usaha berarti mengganti set fitur; lakukan lewat daftar fitur). Menangguhkan tenant berlaku paling lambat 30 detik di semua perangkatnya.
 
 ### PUT /api/platform/tenants/{id}/features
 Body: `{"features": ["inventory.restock", "reports.sales"]}`. Mengganti daftar fitur **modul** yang aktif. Kunci yang tidak ada di katalog atau fitur inti ditolak `422`. Mematikan fitur tidak menghapus data; menyalakannya kembali memulihkan akses.
@@ -582,6 +586,7 @@ Response `200`:
 | `action` | Kapan | Isi ringkasan |
 | --- | --- | --- |
 | `auth.password_change` | pengguna mengganti sandi sendiri | tanpa isi sandi; sesi lain dicabut |
+| `auth.password_reset` | pengelola platform mengatur ulang sandi pengguna (tahap 23) | nama pengguna, peran, nama pengelola platform; tanpa isi sandi; semua sesi pengguna dicabut |
 | `auth.logout_all` | pengguna keluar dari semua perangkat lain | tanpa isi |
 | `auth.login` | login berhasil (tahap 17) | alamat IP klien |
 | `auth.login_locked` | akun terkunci pembatas login (tahap 17): dicatat **sekali**, pada kegagalan ke-5, bukan tiap kegagalan | alamat IP klien; hanya bila pengguna dikenal |

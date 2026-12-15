@@ -141,6 +141,7 @@ func newTenantEnv(t *testing.T) *tenantEnv {
 	h("GET /api/platform/tenants/{id}", platform.GetTenant, pAuth)
 	h("PUT /api/platform/tenants/{id}", platform.UpdateTenant, pAuth)
 	h("PUT /api/platform/tenants/{id}/features", platform.SetTenantFeatures, pAuth)
+	h("POST /api/platform/tenants/{id}/users/{user_id}/reset-password", platform.ResetUserPassword, pAuth)
 	return e
 }
 

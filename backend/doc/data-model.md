@@ -125,6 +125,9 @@ Kode: `backend/internal/models/tenant.go`, `backend/internal/tenancy/`. `tenants
 | status | text, default `active` | `active` \| `suspended` |
 | max_stores | int, default 1 | batas jumlah toko aktif; 0 = tanpa batas |
 | max_users | int, default 5 | batas jumlah pengguna aktif; 0 = tanpa batas |
+| plan | text, default kosong | (tahap 24) `""` (tanpa batas) \| `monthly` \| `yearly` |
+| subscription_start | text `YYYY-MM-DD`, default kosong | (tahap 24) tanggal mulai langganan, zona Asia/Jakarta |
+| subscription_end | text `YYYY-MM-DD`, default kosong | (tahap 24) tanggal berakhir, **inklusif** (hari terakhir masih berlaku); kosong = tanpa batas. Disimpan sebagai teks agar bebas masalah zona waktu; tenant lama tetap kosong |
 | created_at, updated_at | timestamptz | |
 
 ### user_stores

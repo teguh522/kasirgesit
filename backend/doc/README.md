@@ -48,6 +48,8 @@ Folder ini adalah **sumber kebenaran** untuk seluruh tim. Aturannya: **dokumenta
 | 20 | Integritas harga, token ber-exp, log sistem (logrus) | Selesai |
 | 21 | Retur ke supplier | Selesai |
 | 22 | Barang rusak/kedaluwarsa (pemusnahan) | Selesai |
+| 23 | Pengguna aktif dan reset sandi di konsol platform | Selesai |
+| 24 | Masa aktif langganan (bulanan/tahunan, banner H-7) | Selesai |
 
 ## Istilah
 

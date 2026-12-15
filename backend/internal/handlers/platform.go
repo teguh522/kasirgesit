@@ -1,7 +1,10 @@
 package handlers
 
 import (
+	"crypto/rand"
 	"errors"
+	"fmt"
+	"math/big"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,6 +16,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
+	"kasirgesit/internal/audit"
 	"kasirgesit/internal/features"
 	"kasirgesit/internal/httpx"
 	"kasirgesit/internal/middleware"
@@ -108,17 +112,32 @@ type tenantRow struct {
 	models.Tenant
 	StoreCount int `json:"store_count"`
 	UserCount  int `json:"user_count"`
+	// ActiveUserCount: pengguna aktif (yang dihitung terhadap max_users, tahap 23).
+	ActiveUserCount int `json:"active_user_count"`
+	// Status langganan (tahap 24), dihitung server: none|active|expiring|grace|expired.
+	SubscriptionState string `json:"subscription_state"`
+	DaysLeft          *int   `json:"days_left"`
+}
+
+func fillSubscription(rows []tenantRow) {
+	now := time.Now()
+	for i := range rows {
+		rows[i].SubscriptionState, rows[i].DaysLeft = tenancy.SubscriptionState(rows[i].SubscriptionEnd, now)
+	}
 }
 
 func (p *Platform) rows(where string, args ...any) ([]tenantRow, error) {
 	rows := []tenantRow{}
 	q := p.DB.Table("tenants t").Select(`t.*,
 		(SELECT COUNT(*) FROM stores s WHERE s.tenant_id = t.id) AS store_count,
-		(SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id) AS user_count`)
+		(SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id) AS user_count,
+		(SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id AND u.active = true) AS active_user_count`)
 	if where != "" {
 		q = q.Where(where, args...)
 	}
-	return rows, q.Order("t.id ASC").Scan(&rows).Error
+	err := q.Order("t.id ASC").Scan(&rows).Error
+	fillSubscription(rows)
+	return rows, err
 }
 
 func (p *Platform) ListTenants(w http.ResponseWriter, r *http.Request) {
@@ -181,6 +200,16 @@ type tenantDetail struct {
 	tenantRow
 	Stores   []models.Store `json:"stores"`
 	Features []string       `json:"features"`
+	Users    []tenantUser   `json:"users"`
+}
+
+// tenantUser: akun pengguna tenant untuk konsol platform (tanpa hash sandi dan tanpa data transaksi).
+type tenantUser struct {
+	ID       string `json:"id"`
+	Username string `json:"username"`
+	Name     string `json:"name"`
+	Role     string `json:"role"`
+	Active   bool   `json:"active"`
 }
 
 func (p *Platform) detail(id string) (*tenantDetail, error) {
@@ -197,6 +226,11 @@ func (p *Platform) detail(id string) (*tenantDetail, error) {
 	}
 	d := &tenantDetail{tenantRow: rows[0], Stores: []models.Store{}}
 	if err := p.DB.Where("tenant_id = ?", d.ID).Order("id ASC").Find(&d.Stores).Error; err != nil {
+		return nil, err
+	}
+	d.Users = []tenantUser{}
+	if err := p.DB.Model(&models.User{}).Select("id", "username", "name", "role", "active").Where("tenant_id = ?", d.ID).
+		Order("CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, LOWER(name), username").Scan(&d.Users).Error; err != nil {
 		return nil, err
 	}
 	d.Features, err = tenancy.Features(p.DB, d.ID)
@@ -217,6 +251,40 @@ type updateTenantInput struct {
 	Status    string `json:"status"`
 	MaxStores int    `json:"max_stores"`
 	MaxUsers  int    `json:"max_users"`
+	// Langganan (tahap 24): nil = tidak diubah.
+	Plan              *string `json:"plan"`
+	SubscriptionStart *string `json:"subscription_start"`
+	SubscriptionEnd   *string `json:"subscription_end"`
+}
+
+// subscriptionChange memvalidasi perubahan langganan terhadap nilai saat ini; pesan galat bila tidak sah.
+func subscriptionChange(in updateTenantInput, t *models.Tenant) (plan, start, end string, changed bool, msg string) {
+	plan, start, end = t.Plan, t.SubscriptionStart, t.SubscriptionEnd
+	if in.Plan == nil && in.SubscriptionStart == nil && in.SubscriptionEnd == nil {
+		return plan, start, end, false, ""
+	}
+	if in.Plan != nil {
+		plan = *in.Plan
+	}
+	if in.SubscriptionStart != nil {
+		start = *in.SubscriptionStart
+	}
+	if in.SubscriptionEnd != nil {
+		end = *in.SubscriptionEnd
+	}
+	switch {
+	case plan != "" && plan != "monthly" && plan != "yearly":
+		return "", "", "", false, "Paket harus kosong (tanpa batas), monthly, atau yearly."
+	case plan == "" && (start != "" || end != ""):
+		return "", "", "", false, "Pilih paket Bulanan atau Tahunan bila tanggal langganan diisi, atau kosongkan kedua tanggal untuk tanpa batas."
+	case plan != "" && (start == "" || end == ""):
+		return "", "", "", false, "Tanggal mulai dan tanggal berakhir langganan wajib diisi."
+	case plan != "" && (!tenancy.ValidDate(start) || !tenancy.ValidDate(end)):
+		return "", "", "", false, "Format tanggal langganan harus TTTT-BB-HH, misalnya 2026-12-31."
+	case plan != "" && end < start:
+		return "", "", "", false, "Tanggal berakhir tidak boleh sebelum tanggal mulai."
+	}
+	return plan, start, end, plan != t.Plan || start != t.SubscriptionStart || end != t.SubscriptionEnd, ""
 }
 
 func (p *Platform) UpdateTenant(w http.ResponseWriter, r *http.Request) {
@@ -247,8 +315,18 @@ func (p *Platform) UpdateTenant(w http.ResponseWriter, r *http.Request) {
 		notFoundOrFail(w, err)
 		return
 	}
+	plan, start, end, subChanged, msg := subscriptionChange(in, &t)
+	if msg != "" {
+		httpx.Error(w, http.StatusUnprocessableEntity, msg)
+		return
+	}
+	oldEnd := t.SubscriptionEnd
 	err := p.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&t).Updates(map[string]any{"name": in.Name, "status": in.Status}).Error; err != nil {
+		upd := map[string]any{"name": in.Name, "status": in.Status}
+		if subChanged {
+			upd["plan"], upd["subscription_start"], upd["subscription_end"] = plan, start, end
+		}
+		if err := tx.Model(&t).Updates(upd).Error; err != nil {
 			return err
 		}
 		return tenancy.SetLimits(tx, &t, in.MaxStores, in.MaxUsers)
@@ -258,6 +336,19 @@ func (p *Platform) UpdateTenant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.changed()
+	if subChanged {
+		if c, ok := middleware.FromContext(r.Context()); ok {
+			var by string
+			_ = p.DB.Model(&models.PlatformUser{}).Select("name").Where("id = ?", c.Subject).Scan(&by).Error
+			sum := "Langganan diatur oleh pengelola platform " + by + ": tanpa batas."
+			if plan != "" {
+				sum = fmt.Sprintf("Langganan diatur oleh pengelola platform %s: paket %s, %s sampai %s (sebelumnya berakhir %s).", by, plan, start, end, orDash(oldEnd))
+			}
+			_, _ = audit.RecordAs(p.DB, audit.Actor{TenantID: t.ID, StoreID: 0, UserID: c.Subject, Role: "platform"}, audit.Entry{
+				Action: audit.SubscriptionUpdate, EntityType: "tenant", EntityID: strconv.Itoa(int(t.ID)), Summary: sum,
+			}, nil)
+		}
+	}
 	d, err := p.detail(strconv.Itoa(int(t.ID)))
 	if err != nil {
 		notFoundOrFail(w, err)
@@ -302,4 +393,84 @@ func (p *Platform) SetTenantFeatures(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"features": keys})
+}
+
+// Alfabet sandi sementara: tanpa karakter yang mudah tertukar (0 O o 1 l I).
+const tempPasswordAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
+
+// randomString membuat string acak dari alphabet dengan crypto/rand (tanpa bias modulo).
+func randomString(alphabet string, n int) (string, error) {
+	out := make([]byte, n)
+	max := big.NewInt(int64(len(alphabet)))
+	for i := range out {
+		v, err := rand.Int(rand.Reader, max)
+		if err != nil {
+			return "", err
+		}
+		out[i] = alphabet[v.Int64()]
+	}
+	return string(out), nil
+}
+
+// tempPassword: kasir mendapat PIN 6 angka, owner/admin sandi 12 karakter.
+func tempPassword(role string) (string, error) {
+	if role == models.RoleCashier {
+		return randomString("0123456789", 6)
+	}
+	return randomString(tempPasswordAlphabet, 12)
+}
+
+// ResetUserPassword mengatur ulang sandi pengguna tenant yang lupa (tahap 23). Sandi sementara dibuat server,
+// dikembalikan sekali, dan semua sesi pengguna dicabut. Kontrak: api.md.
+func (p *Platform) ResetUserPassword(w http.ResponseWriter, r *http.Request) {
+	tid, err := strconv.ParseUint(r.PathValue("id"), 10, 32)
+	userID := r.PathValue("user_id")
+	if err != nil || !validUUID(userID) {
+		notFoundOrFail(w, gorm.ErrRecordNotFound)
+		return
+	}
+	var t models.Tenant
+	if err := p.DB.First(&t, uint(tid)).Error; err != nil {
+		notFoundOrFail(w, err)
+		return
+	}
+	var u models.User
+	if err := p.DB.Where("id = ? AND tenant_id = ?", userID, t.ID).First(&u).Error; err != nil {
+		notFoundOrFail(w, err)
+		return
+	}
+	if !u.Active {
+		httpx.Error(w, http.StatusConflict, "Pengguna ini nonaktif. Aktifkan dulu lewat halaman Pengguna milik owner, lalu atur ulang sandinya.")
+		return
+	}
+	pw, err := tempPassword(u.Role)
+	if err != nil {
+		log.Errorf("platform: reset sandi: %v", err)
+		httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
+		return
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
+	if err != nil {
+		log.Errorf("platform: reset sandi: %v", err)
+		httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
+		return
+	}
+	err = p.DB.Model(&models.User{}).Where("id = ? AND tenant_id = ?", u.ID, t.ID).
+		Updates(map[string]any{"password_hash": string(hash), "token_version": gorm.Expr("token_version + 1"), "updated_at": time.Now()}).Error
+	if err != nil {
+		log.Errorf("platform: reset sandi: %v", err)
+		httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
+		return
+	}
+	p.changed() // kosongkan cache TenantGuard: token lama ditolak seketika
+	if c, ok := middleware.FromContext(r.Context()); ok {
+		var by string
+		_ = p.DB.Model(&models.PlatformUser{}).Select("name").Where("id = ?", c.Subject).Scan(&by).Error
+		_, _ = audit.RecordAs(p.DB, audit.Actor{TenantID: t.ID, StoreID: 0, UserID: c.Subject, Role: "platform"}, audit.Entry{
+			Action: audit.PasswordReset, EntityType: "user", EntityID: u.ID,
+			Summary: fmt.Sprintf("Sandi %s (%s) diatur ulang oleh pengelola platform %s. Semua sesi pengguna dicabut.", u.Username, u.Role, by),
+		}, nil)
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.JSON(w, http.StatusOK, map[string]string{"username": u.Username, "name": u.Name, "role": u.Role, "password": pw})
 }
