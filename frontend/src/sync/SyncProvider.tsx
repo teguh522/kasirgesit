@@ -6,6 +6,7 @@ import { useOnline } from "@/hooks/useOnline"
 import { db } from "@/db/db"
 import { pullProducts } from "@/sync/products"
 import { pushActivity } from "@/sync/activity"
+import { pushWriteoffs } from "@/sync/writeoffs"
 import { pushSales } from "@/sync/sales"
 import { pushShifts } from "@/sync/shifts"
 
@@ -50,6 +51,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       await pullProducts()
       // Log aktivitas paling akhir: kegagalannya tidak boleh menggagalkan sinkron transaksi di atas.
       await pushActivity().catch(() => {})
+      await pushWriteoffs().catch(() => {})
       setLastError(null)
     } catch (e) {
       setLastError(e instanceof Error ? e.message : "Sinkronisasi gagal.")

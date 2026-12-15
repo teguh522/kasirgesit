@@ -71,12 +71,14 @@ export function ShiftBar({ shift, onClose, onHistory }: { shift: Shift; onClose:
       <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
         Dibuka {t} oleh {shift.cashier_name}
       </p>
-      <Button variant="secondary" onClick={onHistory}>
-        <History strokeWidth={1.75} /> Riwayat
-      </Button>
-      <Button variant="secondary" onClick={onClose}>
-        <DoorClosed strokeWidth={1.75} /> Tutup shift
-      </Button>
+      <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto">
+        <Button variant="secondary" onClick={onHistory}>
+          <History strokeWidth={1.75} /> Riwayat
+        </Button>
+        <Button variant="secondary" onClick={onClose}>
+          <DoorClosed strokeWidth={1.75} /> Tutup shift
+        </Button>
+      </div>
     </div>
   )
 }

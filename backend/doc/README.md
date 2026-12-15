@@ -47,6 +47,7 @@ Folder ini adalah **sumber kebenaran** untuk seluruh tim. Aturannya: **dokumenta
 | 19 | Pembatas laju dan pengerasan produksi | Selesai |
 | 20 | Integritas harga, token ber-exp, log sistem (logrus) | Selesai |
 | 21 | Retur ke supplier | Selesai |
+| 22 | Barang rusak/kedaluwarsa (pemusnahan) | Selesai |
 
 ## Istilah
 

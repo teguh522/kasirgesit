@@ -60,6 +60,9 @@ Semua data dibatasi ke `store_id` (toko aktif) dari token; klien tidak pernah me
 | POST | `/api/purchase-orders/{id}/order`, `/receive`, `/close`, `/cancel` | admin; fitur `purchasing` | Ada (tahap 8) |
 | GET / POST | `/api/supplier-returns` | admin; fitur `purchasing` | Selesai (tahap 21) |
 | GET | `/api/supplier-returns/{id}` | admin; fitur `purchasing` | Selesai (tahap 21) |
+| POST | `/api/sync/writeoffs` | admin, cashier; fitur `inventory.writeoff` | Selesai (tahap 22) |
+| GET / POST | `/api/writeoffs` | admin; fitur `inventory.writeoff` | Selesai (tahap 22) |
+| POST | `/api/writeoffs/{id}/approve`, `/reject` | admin; fitur `inventory.writeoff` | Selesai (tahap 22) |
 | GET / POST | `/api/stock-opnames` | admin; fitur `inventory.opname` | Ada (tahap 10a) |
 | GET | `/api/stock-opnames/{id}` | admin; fitur `inventory.opname` | Ada (tahap 10a) |
 | PUT | `/api/stock-opnames/{id}/items` | admin; fitur `inventory.opname` | Ada (tahap 10a) |
@@ -479,6 +482,22 @@ Bentuk: `{"id","name","phone","address","note","active","created_at","updated_at
   - Error: `422` supplier tidak dipilih atau tidak ditemukan (supplier yang dihapus ditolak; **supplier nonaktif boleh**, karena barang bisa baru ketahuan bermasalah sesudah kerja sama berakhir), produk tidak ditemukan atau sudah dihapus, jumlah/alasan/penyelesaian tidak valid, stok kurang, produk kembar.
 - **Nomor retur** dibuat server: `RS-YYYYMMDD-NNNN` (tanggal Asia/Jakarta, urut per toko per hari), unik per toko; pembuatan nomor diserialkan per toko dengan kunci advisory database agar dua retur serentak tidak bentrok.
 
+## Barang rusak/kedaluwarsa (tahap 22, modul `inventory.writeoff`)
+
+**Status: Selesai (tahap 22).** Barang rusak atau kedaluwarsa yang ketahuan di lapangan dikeluarkan dari stok sebagai **kerugian**. Alur: **kasir melapor** (offline pun bisa, lewat antrean lalu sinkron), **admin/owner menyetujui atau menolak**; stok baru berkurang saat disetujui. Admin juga bisa mencatat langsung (langsung disetujui). Bila supplier mau menerima barangnya, pakai [Retur ke supplier](#retur-ke-supplier-tahap-21-modul-purchasing) (bukan kerugian). Modul baru `inventory.writeoff` (preset `retail`; tenant lama dinyalakan lewat konsol platform). Data per toko (`store_id` dari token). Kode: `backend/internal/handlers/writeoff.go`.
+
+**`POST /api/sync/writeoffs`** (admin, cashier; modul aktif). Body `{"reports":[{"id","product_id","qty","reason","note","reported_by","reported_at"}]}`, maksimal 100. `id` UUID dari klien (kunci idempoten), `qty` 1 sampai 9999, `reason` ∈ `damaged | expired | other`, `note` ≤ 200, `reported_by` = id pengguna aktif usaha ini, `reported_at` = RFC3339 waktu perangkat. Balasan `{"results":[{"id","status","error"}]}` dengan `status` `created | duplicate | rejected` (pola `POST /api/sync/activity`). `rejected`: produk bukan milik toko atau sudah dihapus, field tidak valid, pengguna tidak dikenal, atau id sudah dipakai toko lain. **Stok tidak berubah** pada langkah ini; laporan berstatus `pending` dan mendapat nomor `WO-YYYYMMDD-NNNN` (per toko per hari, Asia/Jakarta). Audit `writeoff.report`.
+
+**`POST /api/writeoffs`** (admin, online). Body satu laporan seperti di atas (tanpa `reported_by`/`reported_at`: pelapor = pemanggil, waktu = sekarang). Dibuat dan **langsung disetujui** dalam satu transaksi (aturan stok sama dengan `approve`). Idempoten: id sudah ada di toko ini → `200` detail; milik toko lain → `409`. Audit `writeoff.approve`.
+
+**`GET /api/writeoffs?status=&from=&to=&q=`** (admin). `status` ∈ `pending | approved | rejected` (kosong = semua); `from/to` memakai `created_at` (aturan rentang seperti laporan); `q` mencari nomor, nama, atau barcode. Maksimal 200 baris, terbaru dulu. Balasan `{"pending_count": n, "items":[{id, number, product_id, barcode, name, unit, qty, approved_qty, reason, note, status, reported_by, reported_at, decided_by, decided_at, decision_note, unit_cost, loss, created_at}]}`.
+
+**`POST /api/writeoffs/{id}/approve`** (admin) `{"qty"?, "note"?}`. Hanya `pending` (`409` bila sudah diputuskan; muat ulang). `qty` 1 sampai jumlah dilaporkan (bawaan: jumlah dilaporkan). Dalam satu transaksi: kunci produk `FOR UPDATE`; `qty ≤ stock`, kalau tidak `422` "Stok <nama> tinggal <n>. Ubah jumlah atau lakukan stok opname." Lalu `stock = stock - qty` (+ `updated_at`), `stock_movements` (`reason = writeoff`, `qty_change = -qty`, `ref_id` = id laporan, `note` = "Rusak/kedaluwarsa <nomor>"), `approved_qty`, `unit_cost` = `products.cost_price` **saat ini** (dari server), `loss = qty x unit_cost`, `status = approved`. Audit `writeoff.approve`.
+
+**`POST /api/writeoffs/{id}/reject`** (admin) `{"note"}` wajib (1 sampai 200). Hanya `pending`. Audit `writeoff.reject`. Stok tidak berubah.
+
+**Laporan.** `GET /api/reports/stock` menambah `writeoff_qty` per produk (Σ −`qty_change` reason `writeoff` pada rentang) dan blok `writeoffs {count, qty, loss, by_reason:[{reason,count,qty,loss}]}` (laporan **disetujui** pada rentang `decided_at`). `GET /api/reports/daily` menambah `writeoff_count`, `writeoff_loss`, `profit_after_writeoff = net_profit - writeoff_loss`, dan `writeoff_loss` per hari di `daily[]` (menurut tanggal disetujui, Asia/Jakarta). `gross_profit` dan `net_profit` **tidak berubah**.
+
 ## Stok opname (tahap 10, modul `inventory.opname`)
 
 **Status: Backend selesai (tahap 10a); UI direncanakan (10b).** Mencocokkan stok fisik dengan stok sistem. Semua endpoint di bagian ini: `owner`/`admin`, lewat `TenantGuard`, dan modul **`inventory.opname`** harus aktif (`403` bila mati). Data per toko (`store_id` dari token). Hanya online; tidak ada sinkron offline. Kode: `backend/internal/handlers/opname.go`.
@@ -579,6 +598,9 @@ Response `200`:
 | `opname.complete`, `opname.cancel` | opname | nomor OP; selesai: jumlah produk dan selisih |
 | `return.create` | retur | nomor retur, struk asal, nilai, jumlah barang |
 | `supplier_return.create` | retur ke supplier (tahap 21) | nomor retur, supplier, nilai, jumlah barang, jenis penyelesaian |
+| `writeoff.report` | laporan barang rusak/kedaluwarsa dari kasir (tahap 22) | nomor, produk, jumlah, alasan |
+| `writeoff.approve` | persetujuan atau pencatatan langsung (tahap 22) | nomor, produk, jumlah disetujui, nilai kerugian |
+| `writeoff.reject` | penolakan laporan (tahap 22) | nomor, produk, alasan penolakan |
 
 Pencatatan **best-effort**: bila gagal menulis, tindakan utama tetap berhasil dan galat ditulis ke log server. Pesan ringkasan berbahasa Indonesia dan tidak memuat sandi, hash, atau token.
 

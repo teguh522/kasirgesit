@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { useLiveQuery } from "dexie-react-hooks"
-import { PackagePlus, Pencil, Plus, Search, Trash2, Upload } from "lucide-react"
+import { PackagePlus, PackageX, Pencil, Plus, Search, Trash2, Upload } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -19,7 +19,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ImportDialog } from "@/components/pos/ImportDialog"
 import { ProductForm } from "@/components/pos/ProductForm"
 import { RestockDialog } from "@/components/pos/RestockDialog"
+import { MyWriteoffs } from "@/components/pos/MyWriteoffs"
 import { StockBadge } from "@/components/pos/StatusBadge"
+import { WriteoffReportForm } from "@/components/pos/WriteoffReportForm"
 import { api } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
 import { formatRupiah, initials } from "@/lib/format"
@@ -48,6 +50,7 @@ export function Products() {
   const [editing, setEditing] = useState<Product | null | undefined>(undefined) // undefined = tertutup, null = baru
   const [restocking, setRestocking] = useState<Product | null>(null)
   const [importing, setImporting] = useState(false)
+  const [reporting, setReporting] = useState(false)
   const [deleting, setDeleting] = useState<Product | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
 
@@ -109,6 +112,11 @@ export function Products() {
             className="pl-9"
           />
         </div>
+        {has(FEATURE.writeoff) && (
+          <Button variant="secondary" className="max-sm:w-full" onClick={() => setReporting(true)}>
+            <PackageX strokeWidth={1.75} /> Lapor rusak/kedaluwarsa
+          </Button>
+        )}
         {isAdmin && has(FEATURE.import) && (
           <Button variant="secondary" onClick={() => setImporting(true)} disabled={!canEdit}>
             <Upload strokeWidth={1.75} /> Impor CSV
@@ -254,6 +262,8 @@ export function Products() {
           }}
         />
       )}
+      {has(FEATURE.writeoff) && <MyWriteoffs />}
+      {reporting && <WriteoffReportForm mode="report" onClose={() => setReporting(false)} onDone={() => setReporting(false)} />}
       {importing && <ImportDialog products={products ?? []} onClose={() => setImporting(false)} onImported={() => void syncNow()} />}
 
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && !deleteBusy && setDeleting(null)}>

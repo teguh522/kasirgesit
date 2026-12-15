@@ -104,6 +104,11 @@ Produksi wajib HTTPS (sertifikat dan blok TLS ditulis `certbot --nginx` di serve
 - Opname **mengubah stok langsung** tanpa bukti fisik: admin bisa menaikkan stok dengan menghitung angka fiktif. Risiko yang diterima di MVP (sama dengan Barang masuk dan PO); belum ada log aktivitas, tetapi opname menyimpan `created_by`, `completed_by`, `completed_at`, dan tiap penyesuaian tercatat di `stock_movements` (`reason = adjustment`, `ref_id` = opname, `note` = nomor), sehingga bisa ditelusuri. Opname yang sudah `completed` tidak bisa diubah atau dibatalkan.
 - Perlindungan klik ganda: baris opname dikunci saat `complete` dan hanya `draft` yang diproses, sehingga penyesuaian tidak diterapkan dua kali.
 
+## Barang rusak/kedaluwarsa (tahap 22)
+- **Pemisahan tugas:** kasir hanya bisa **melapor** (`POST /api/sync/writeoffs`), yang tidak mengubah stok; hanya `owner`/`admin` bisa menyetujui, menolak, mencatat langsung, atau melihat daftar. Menyetujui laporan sendiri tetap mungkin bagi admin (dicatat di log aktivitas dengan pelaku).
+- Nilai kerugian dihitung server dari `products.cost_price`; klien tidak mengirim harga. `store_id` dari token; produk dan id milik toko lain ditolak. Pelapor harus pengguna aktif usaha yang sama (pola `POST /api/sync/activity`; waktu perangkat hanya informasi, waktu resmi `created_at`).
+- Fitur dijaga `RequireFeature("inventory.writeoff")`. Setiap laporan, persetujuan, dan penolakan masuk log aktivitas. Risiko diterima: pelapor dan penyetuju bisa orang yang sama (admin); pembatasan lebih jauh (dua orang) belum ada.
+
 ## Retur ke supplier (tahap 21)
 - Hanya `owner`/`admin` dengan modul `purchasing` aktif (`403` bila mati); kasir tidak melihat menunya dan tidak bisa memanggil endpoint. Semua query difilter `store_id` dari token; `supplier_id` dan `product_id` dari klien selalu diperiksa milik toko ini.
 - **Harga dan nilai dihitung server** (`unit_cost` = harga beli produk saat ini); klien hanya mengirim supplier, produk, jumlah, dan alasan. Jumlah dibatasi stok sehingga retur tidak membuat stok minus.

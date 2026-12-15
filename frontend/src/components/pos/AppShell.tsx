@@ -1,6 +1,7 @@
-import { NavLink, Outlet } from "react-router-dom"
+import { useEffect, useRef } from "react"
+import { NavLink, Outlet, useLocation } from "react-router-dom"
 import { useLiveQuery } from "dexie-react-hooks"
-import { BarChart3, CircleAlert, ClipboardCheck, Clock, LogOut, Moon, Package, RefreshCw, Settings, ShoppingCart, Sun, Truck, Undo2 } from "lucide-react"
+import { BarChart3, CircleAlert, ClipboardCheck, Clock, LogOut, Moon, Package, PackageX, RefreshCw, Settings, ShoppingCart, Sun, Truck, Undo2 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -21,6 +22,7 @@ const NAV: NavEntry[] = [
   { to: "/produk", label: "Produk", icon: Package },
   { to: "/pembelian", label: "Pembelian", icon: Truck, show: (c) => c.isAdmin && c.has(FEATURE.purchasing) },
   { to: "/retur", label: "Retur", icon: Undo2, show: (c) => c.isAdmin && c.has(FEATURE.returns) },
+  { to: "/rusak", label: "Rusak", icon: PackageX, show: (c) => c.isAdmin && c.has(FEATURE.writeoff) },
   { to: "/opname", label: "Opname", icon: ClipboardCheck, show: (c) => c.isAdmin && c.has(FEATURE.opname) },
   { to: "/laporan", label: "Laporan", icon: BarChart3, show: (c) => c.isAdmin && (c.has(FEATURE.reportsSales) || c.has(FEATURE.reportsStock)) },
   { to: "/pengaturan", label: "Pengaturan", icon: Settings },
@@ -34,7 +36,7 @@ function NavItem({ item, bottom }: { item: NavEntry; bottom?: boolean }) {
       className={({ isActive }) =>
         cn(
           "flex flex-col items-center justify-center gap-1 rounded-md text-xs font-semibold transition-colors duration-150",
-          bottom ? "min-h-touch flex-1" : "min-h-16 w-full px-1",
+          bottom ? "min-h-touch min-w-[4.5rem] flex-1 shrink-0 px-2" : "min-h-16 w-full px-1",
           isActive ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
         )
       }
@@ -52,6 +54,12 @@ export function AppShell() {
   const [theme, setTheme] = useTheme()
   const nav = NAV.filter((i) => !i.show || i.show({ isAdmin, has }))
   const store = useLiveQuery(readStoreProfile, [], undefined)
+  const { pathname } = useLocation()
+  const bottomNav = useRef<HTMLElement>(null)
+  // Menu bawah bisa digeser: bawa menu yang aktif ke tengah saat halaman berpindah.
+  useEffect(() => {
+    bottomNav.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: "center", block: "nearest" })
+  }, [pathname])
   const pendingSales = useLiveQuery(() => db.sales.where("sync_status").equals("pending").count(), [], 0)
   const failedSales = useLiveQuery(async () => (await db.sales.where("sync_status").equals("failed").count()) + (await db.shifts.where("sync_status").equals("failed").count()), [], 0)
 
@@ -132,8 +140,9 @@ export function AppShell() {
       </main>
 
       <nav
+        ref={bottomNav}
         aria-label="Menu utama"
-        className="fixed inset-x-0 bottom-0 z-30 flex gap-1 border-t bg-card p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex gap-1 overflow-x-auto overscroll-x-contain border-t bg-card p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
       >
         {nav.map((i) => (
           <NavItem key={i.to} item={i} bottom />

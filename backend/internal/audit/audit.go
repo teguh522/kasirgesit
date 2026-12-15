@@ -43,13 +43,16 @@ const (
 	ReturnCreate         = "return.create"
 	SalePriceBelow       = "sale.price_below"
 	SupplierReturnCreate = "supplier_return.create"
+	WriteoffReport       = "writeoff.report"
+	WriteoffApprove      = "writeoff.approve"
+	WriteoffReject       = "writeoff.reject"
 )
 
 // Labels dipakai klien dan tes; urutan tidak penting.
 var Actions = []string{
 	PasswordChange, LogoutAll, Login, LoginLocked, ReceiptReprint, ActivityExport, UserCreate, UserUpdate, StoreUpdate, BranchCreate, BranchUpdate,
 	ProductCreate, ProductUpdate, ProductDelete, ProductImport, ProductRestock,
-	POOrder, POReceive, POClose, POCancel, OpnameComplete, OpnameCancel, ReturnCreate, SalePriceBelow, SupplierReturnCreate,
+	POOrder, POReceive, POClose, POCancel, OpnameComplete, OpnameCancel, ReturnCreate, SalePriceBelow, SupplierReturnCreate, WriteoffReport, WriteoffApprove, WriteoffReject,
 }
 
 type Entry struct {

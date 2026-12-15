@@ -132,6 +132,27 @@ export interface QueuedActivity {
   created_at: string
 }
 
+/** Laporan barang rusak/kedaluwarsa dari perangkat ini (offline-sync.md, tahap 22). Stok baru berkurang setelah admin menyetujui. */
+export interface QueuedWriteoff {
+  id: string
+  product_id: string
+  barcode: string
+  name: string
+  unit: string
+  qty: number
+  reason: "damaged" | "expired" | "other"
+  note: string
+  reported_by: string
+  reported_at: string
+  created_at: string
+  /** pending = menunggu kirim; synced = diterima server; failed = ditolak server (lihat sync_error). */
+  sync_status: SyncStatus
+  sync_error?: string
+  /** Nomor WO dari server setelah terkirim. */
+  number?: string
+  synced_at?: string
+}
+
 export interface MetaRow {
   key: string
   value: string
@@ -145,6 +166,7 @@ class KasirDB extends Dexie {
   heldOrders!: EntityTable<HeldOrder, "id">
   shifts!: EntityTable<Shift, "id">
   activityQueue!: EntityTable<QueuedActivity, "id">
+  writeoffQueue!: EntityTable<QueuedWriteoff, "id">
 
   constructor(name: string) {
     super(name)
@@ -157,6 +179,8 @@ class KasirDB extends Dexie {
     })
     // Tahap 17: antrean peristiwa untuk log aktivitas. Jangan ubah version(1).
     this.version(2).stores({ activityQueue: "id, created_at" })
+    // Tahap 22: antrean laporan barang rusak/kedaluwarsa.
+    this.version(3).stores({ writeoffQueue: "id, created_at, sync_status" })
   }
 }
 

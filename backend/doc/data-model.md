@@ -87,7 +87,7 @@ Bentuk yang sama dipakai untuk transaksi **lokal** di IndexedDB (lihat [offline-
 `id uuid PK`, `sale_id uuid` (FK, hapus berantai), `store_id`, `method` (`cash` | `qris` | `transfer`), `amount bigint` (bagian dari total yang dialokasikan ke metode ini; bukan uang diterima).
 
 ### stock_movements
-`id uuid PK`, `store_id`, `product_id uuid` (index), `qty_change int` (negatif = keluar), `reason` (`sale` | `restock` | `adjustment` | `return` | `supplier_return`), `ref_id uuid` (index; id penjualan bila `reason = sale`; id PO bila `restock` berasal dari penerimaan PO (tahap 8); id opname bila `reason = adjustment` (tahap 10, `note` = nomor opname); id retur bila `reason = return` (tahap 11, `note` = nomor retur, hanya barang yang masuk stok); id retur supplier bila `reason = supplier_return` (tahap 21, `qty_change` negatif, `note` = "Retur <nomor> ke <supplier>"); kosong untuk barang masuk manual), `note` (teks ≤ 200, bawaan kosong; diisi pada `restock`), `created_at`. Kartu stok; **`products.stock` tetap angka utama** (diperbarui bersamaan dengan baris ini dalam satu transaksi database).
+`id uuid PK`, `store_id`, `product_id uuid` (index), `qty_change int` (negatif = keluar), `reason` (`sale` | `restock` | `adjustment` | `return` | `supplier_return` | `writeoff`), `ref_id uuid` (index; id penjualan bila `reason = sale`; id PO bila `restock` berasal dari penerimaan PO (tahap 8); id opname bila `reason = adjustment` (tahap 10, `note` = nomor opname); id retur bila `reason = return` (tahap 11, `note` = nomor retur, hanya barang yang masuk stok); id laporan bila `reason = writeoff` (tahap 22, `qty_change` negatif, `note` = "Rusak/kedaluwarsa <nomor>"); id retur supplier bila `reason = supplier_return` (tahap 21, `qty_change` negatif, `note` = "Retur <nomor> ke <supplier>"); kosong untuk barang masuk manual), `note` (teks ≤ 200, bawaan kosong; diisi pada `restock`), `created_at`. Kartu stok; **`products.stock` tetap angka utama** (diperbarui bersamaan dengan baris ini dalam satu transaksi database).
 
 ## Tabel shift (tahap 5: Ada)
 
@@ -302,3 +302,9 @@ Kode: `backend/internal/models/supplier_return.go`. Tabel per toko (`store_id`),
 | reason | text, wajib | `damaged` \| `expired` \| `wrong_item` \| `other` |
 
 Dokumen retur supplier tidak pernah diubah atau dihapus setelah dibuat.
+
+## Barang rusak/kedaluwarsa (tahap 22: Selesai)
+Kode: `backend/internal/models/writeoff.go`. Tabel per toko (`store_id`), tanpa `tenant_id`. Dibuat oleh `AutoMigrate`; tanpa migrasi data. Aturan: [api.md](api.md#barang-rusakkedaluwarsa-tahap-22-modul-inventorywriteoff).
+
+### stock_writeoffs
+`id uuid PK` (dibuat klien), `store_id` (index; unik bersama `number`), `number` (`WO-YYYYMMDD-NNNN`), `product_id uuid`, salinan `barcode`, `name`, `unit`, `qty int` (dilaporkan), `approved_qty int` (null sebelum disetujui), `reason` (`damaged` | `expired` | `other`), `note` (≤ 200), `status` (`pending` | `approved` | `rejected`, index), `reported_by uuid`, `reported_at` (waktu perangkat), `decided_by uuid` (null), `decided_at` (null, index), `decision_note` (≤ 200), `unit_cost int64` dan `loss int64` (0 sebelum disetujui; `unit_cost` = `products.cost_price` saat disetujui, `loss = approved_qty x unit_cost`), `created_at` (waktu server menerima, index). Stok berubah **hanya** saat `approved` (lewat `stock_movements` `writeoff`).

@@ -51,6 +51,7 @@ type dayRow struct {
 	Cost         int64  `json:"cost"`
 	GrossProfit  int64  `json:"gross_profit"`
 	ReturnsTotal int64  `json:"returns_total"`
+	WriteoffLoss int64  `json:"writeoff_loss"`
 }
 
 type shiftRow struct {
@@ -250,8 +251,32 @@ func (h *Report) Daily(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Kerugian barang rusak/kedaluwarsa (tahap 22): menurut tanggal disetujui.
+	var wsum struct{ Count, Loss int64 }
+	if err := h.DB.Raw(`SELECT COUNT(*) AS count, COALESCE(SUM(loss), 0) AS loss FROM stock_writeoffs
+		WHERE store_id = ? AND status = 'approved' AND decided_at >= ? AND decided_at < ?`, store, start, end).Scan(&wsum).Error; err != nil {
+		fail(err)
+		return
+	}
+	var perDayLoss []struct {
+		Day  string
+		Loss int64
+	}
+	if err := h.DB.Raw(`SELECT to_char(decided_at AT TIME ZONE ?, 'YYYY-MM-DD') AS day, COALESCE(SUM(loss), 0) AS loss FROM stock_writeoffs
+		WHERE store_id = ? AND status = 'approved' AND decided_at >= ? AND decided_at < ? GROUP BY 1`, reportTZ, store, start, end).Scan(&perDayLoss).Error; err != nil {
+		fail(err)
+		return
+	}
+	for _, p := range perDayLoss {
+		if d := byDay[p.Day]; d != nil {
+			d.WriteoffLoss = p.Loss
+		}
+	}
+
 	httpx.JSON(w, http.StatusOK, map[string]any{
-		"date": day, "from": fromS, "to": toS, "timezone": reportTZ, "daily": daily,
+		"writeoff_count": wsum.Count, "writeoff_loss": wsum.Loss,
+		"profit_after_writeoff": sum.Total - cost - rsum.Total + returnsCost - wsum.Loss,
+		"date":                  day, "from": fromS, "to": toS, "timezone": reportTZ, "daily": daily,
 		"sales_count": sum.Count, "total": sum.Total, "discount": sum.Discount,
 		"cost": cost, "gross_profit": sum.Total - cost,
 		"returns_count": rsum.Count, "returns_total": rsum.Total, "returns_cost": returnsCost,

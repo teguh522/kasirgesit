@@ -17,13 +17,14 @@ const (
 
 // Kunci modul (bisa dimatikan per tenant).
 const (
-	InventoryRestock = "inventory.restock"
-	InventoryImport  = "inventory.import"
-	ReportsSales     = "reports.sales"
-	ReportsStock     = "reports.stock"
-	Purchasing       = "purchasing"
-	InventoryOpname  = "inventory.opname"
-	SalesReturns     = "sales.returns"
+	InventoryRestock  = "inventory.restock"
+	InventoryImport   = "inventory.import"
+	ReportsSales      = "reports.sales"
+	ReportsStock      = "reports.stock"
+	Purchasing        = "purchasing"
+	InventoryOpname   = "inventory.opname"
+	SalesReturns      = "sales.returns"
+	InventoryWriteoff = "inventory.writeoff"
 )
 
 const (
@@ -50,6 +51,7 @@ var Catalog = []Feature{
 	{InventoryImport, "Impor produk (CSV)", "Tambah atau perbarui produk dari file CSV.", "Stok", false},
 	{Purchasing, "Pembelian (supplier dan PO)", "Data supplier, pesanan pembelian, dan penerimaan barang yang menambah stok.", "Stok", false},
 	{InventoryOpname, "Stok opname", "Hitung stok fisik dan sesuaikan stok sistem.", "Stok", false},
+	{InventoryWriteoff, "Barang rusak/kedaluwarsa", "Kasir melaporkan barang rusak atau kedaluwarsa, admin menyetujui pengeluarannya dari stok sebagai kerugian.", "Stok", false},
 	{SalesReturns, "Retur penjualan", "Kembalikan barang dari struk yang sudah terjual, sesuaikan stok dan laporan.", "Penjualan", false},
 	{ReportsSales, "Laporan penjualan", "Omzet, laba kotor, per metode bayar, per kasir, dan produk terlaris.", "Laporan", false},
 	{ReportsStock, "Laporan stok", "Stok saat ini, nilai persediaan, dan pergerakan stok.", "Laporan", false},
@@ -58,7 +60,7 @@ var Catalog = []Feature{
 // Presets: modul yang aktif saat tenant dibuat, menurut jenis usaha.
 // restaurant sengaja kosong dan belum bisa dipilih (lihat Selectable).
 var Presets = map[string][]string{
-	BusinessRetail:     {InventoryRestock, InventoryImport, Purchasing, InventoryOpname, SalesReturns, ReportsSales, ReportsStock},
+	BusinessRetail:     {InventoryRestock, InventoryImport, Purchasing, InventoryOpname, InventoryWriteoff, SalesReturns, ReportsSales, ReportsStock},
 	BusinessRestaurant: {},
 }
 

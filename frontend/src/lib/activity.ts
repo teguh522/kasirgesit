@@ -46,6 +46,9 @@ export const ACTION_LABEL: Record<string, string> = {
   "opname.cancel": "Batalkan opname",
   "return.create": "Retur",
   "supplier_return.create": "Retur ke supplier",
+  "writeoff.report": "Lapor barang rusak",
+  "writeoff.approve": "Setujui barang rusak",
+  "writeoff.reject": "Tolak barang rusak",
   "sale.price_below": "Harga jual di bawah harga produk",
 }
 

@@ -235,16 +235,16 @@ func (h *SupplierReturns) Create(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		var prev models.SupplierReturn
-		err := tx.Where("id = ?", in.ID).First(&prev).Error
-		if err == nil {
+		res := tx.Where("id = ?", in.ID).Limit(1).Find(&prev)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected > 0 {
 			if prev.StoreID != store {
 				return poErr{http.StatusConflict, "ID retur sudah dipakai. Muat ulang halaman lalu coba lagi."}
 			}
 			existed = true
 			return nil
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
 		}
 		var sup models.Supplier // soft delete: yang dihapus tidak ditemukan
 		if err := tx.Where("id = ? AND store_id = ?", in.SupplierID, store).First(&sup).Error; err != nil {
@@ -266,8 +266,9 @@ func (h *SupplierReturns) Create(w http.ResponseWriter, r *http.Request) {
 		for _, p := range prods {
 			byID[p.ID] = p
 		}
-		if number, err = srNumber(tx, store); err != nil {
-			return err
+		var nerr error
+		if number, nerr = srNumber(tx, store); nerr != nil {
+			return nerr
 		}
 		ret := models.SupplierReturn{
 			ID: in.ID, StoreID: store, Number: number, SupplierID: sup.ID, Resolution: in.Resolution,

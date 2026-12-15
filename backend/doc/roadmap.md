@@ -170,6 +170,15 @@ Keputusan pengguna: dokumen **langsung selesai** (tanpa draf), **bebas per suppl
 - **21b Frontend** (Selesai): tab Retur di halaman Pembelian, form, detail dan cetak bukti, kolom Retur supplier di laporan stok (tabel dan CSV), label log aktivitas.
 - Di luar tahap 21 (ditunda): hutang dan pembayaran ke supplier (pelunasan potong tagihan), retur dari PO tertentu dengan batas jumlah diterima, pembatalan retur, status pengiriman, retur offline, foto bukti.
 
+## Tahap 22 — Barang rusak/kedaluwarsa (Selesai)
+Mengeluarkan barang rusak atau kedaluwarsa dari stok sebagai kerugian. Rancangan: [api.md](api.md#barang-rusakkedaluwarsa-tahap-22-modul-inventorywriteoff), [data-model.md](data-model.md#barang-rusakkedaluwarsa-tahap-22-selesai), [offline-sync.md](offline-sync.md#laporan-barang-rusakkedaluwarsa-tahap-22), [frontend.md](frontend.md#barang-rusakkedaluwarsa-tahap-22-selesai), [security.md](security.md#barang-rusakkedaluwarsa-tahap-22).
+
+Keputusan pengguna: **kasir melapor, admin menyetujui**; kerugian tampil di **laporan penjualan dan stok**; **retur ke supplier tetap terpisah** (form memberi petunjuk).
+
+- **22a Backend** (Selesai): modul `inventory.writeoff`, model `StockWriteoff`, `POST /api/sync/writeoffs`, `GET/POST /api/writeoffs`, `approve`, `reject`, `stock_movements` `reason = writeoff`, laporan stok dan harian, tindakan log, tes.
+- **22b Frontend** (Selesai): Dexie v3 `writeoffQueue`, `sync/writeoffs.ts`, form lapor di Produk, halaman `/rusak`, kartu dan kolom di laporan (tampilan, cetak, CSV), label log.
+- Di luar tahap 22 (ditunda): persetujuan oleh orang berbeda dari pelapor, foto bukti, batas kedaluwarsa per produk dan peringatan otomatis, pemusnahan massal, pembatalan persetujuan.
+
 ## Sebelum dipakai di toko (belum terverifikasi)
 Bukan fitur baru; semuanya belum pernah dicoba di lingkungan nyata. Centang di sini setelah dicoba dan catat hasilnya.
 - [ ] **Pemindai barcode USB**: scan di layar Kasir dan Produk, termasuk barcode yang tidak ditemukan.

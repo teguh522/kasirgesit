@@ -16,6 +16,7 @@ import { Settings } from "@/pages/Settings"
 import { StockOpname } from "@/pages/StockOpname"
 import { Stores } from "@/pages/Stores"
 import { Users } from "@/pages/Users"
+import { Writeoffs } from "@/pages/Writeoffs"
 import { Platform } from "@/pages/Platform"
 
 function Gate() {
@@ -24,6 +25,7 @@ function Gate() {
   const canPurchase = isAdmin && has(FEATURE.purchasing)
   const canOpname = isAdmin && has(FEATURE.opname)
   const canReturn = isAdmin && has(FEATURE.returns)
+  const canWriteoff = isAdmin && has(FEATURE.writeoff)
   const canReport = isAdmin && (has(FEATURE.reportsSales) || has(FEATURE.reportsStock))
   return (
     // key = nama database toko: ganti toko memasang ulang seluruh antarmuka agar semua kueri memakai database baru.
@@ -35,6 +37,7 @@ function Gate() {
           <Route path="laporan" element={canReport ? <Reports /> : <Navigate to="/" replace />} />
           <Route path="pembelian" element={canPurchase ? <Purchasing /> : <Navigate to="/" replace />} />
           <Route path="opname" element={canOpname ? <StockOpname /> : <Navigate to="/" replace />} />
+          <Route path="rusak" element={canWriteoff ? <Writeoffs /> : <Navigate to="/" replace />} />
           <Route path="retur" element={canReturn ? <Returns /> : <Navigate to="/" replace />} />
           <Route path="pengaturan" element={<Settings />} />
           <Route path="toko" element={<Stores />} />

@@ -210,12 +210,19 @@ export function Reports() {
               </div>
             )}
 
+            {data.writeoff_count > 0 && (
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <Stat label={`Kerugian barang rusak (${data.writeoff_count})`} value={formatRupiah(data.writeoff_loss)} />
+                <Stat label="Laba setelah kerugian" value={formatRupiah(data.profit_after_writeoff)} />
+              </div>
+            )}
+
             {data.sales_count === 0 && <p className="text-muted-foreground">Belum ada transaksi pada {multi ? "rentang" : "tanggal"} ini.</p>}
 
             {multi && data.daily.length > 1 && (
               <Section title="Per hari">
                 <table className="w-full text-[15px]">
-                  <thead><tr><th className={th}>Tanggal</th><th className={`${th} text-right`}>Transaksi</th><th className={`${th} text-right`}>Omzet</th><th className={`${th} text-right`}>Laba kotor</th><th className={`${th} text-right`}>Retur</th></tr></thead>
+                  <thead><tr><th className={th}>Tanggal</th><th className={`${th} text-right`}>Transaksi</th><th className={`${th} text-right`}>Omzet</th><th className={`${th} text-right`}>Laba kotor</th><th className={`${th} text-right`}>Retur</th><th className={`${th} text-right`}>Rusak</th></tr></thead>
                   <tbody>
                     {data.daily.map((d) => (
                       <tr key={d.date} className="border-t">
@@ -224,6 +231,7 @@ export function Reports() {
                         <td className={num}>{formatRupiah(d.total)}</td>
                         <td className={num}>{formatRupiah(d.gross_profit)}</td>
                         <td className={num}>{formatRupiah(d.returns_total)}</td>
+                        <td className={num}>{formatRupiah(d.writeoff_loss)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -377,6 +385,12 @@ function ReportPrint({ data, storeName, address }: { data: DailyReport; storeNam
               <tr><td><b>Laba bersih</b></td><td className="r"><b>{formatRupiah(data.net_profit)}</b></td></tr>
             </>
           )}
+          {data.writeoff_count > 0 && (
+            <>
+              <tr><td>Kerugian barang rusak ({data.writeoff_count})</td><td className="r">{formatRupiah(data.writeoff_loss)}</td></tr>
+              <tr><td><b>Laba setelah kerugian</b></td><td className="r"><b>{formatRupiah(data.profit_after_writeoff)}</b></td></tr>
+            </>
+          )}
         </tbody>
       </table>
 
@@ -384,10 +398,10 @@ function ReportPrint({ data, storeName, address }: { data: DailyReport; storeNam
         <>
           <h3>Per hari</h3>
           <table>
-            <thead><tr><th>Tanggal</th><th className="r">Transaksi</th><th className="r">Omzet</th><th className="r">Laba kotor</th><th className="r">Retur</th></tr></thead>
+            <thead><tr><th>Tanggal</th><th className="r">Transaksi</th><th className="r">Omzet</th><th className="r">Laba kotor</th><th className="r">Retur</th><th className="r">Rusak</th></tr></thead>
             <tbody>
               {data.daily.map((d) => (
-                <tr key={d.date}><td>{longDate(d.date)}</td><td className="r">{d.sales_count}</td><td className="r">{formatRupiah(d.total)}</td><td className="r">{formatRupiah(d.gross_profit)}</td><td className="r">{formatRupiah(d.returns_total)}</td></tr>
+                <tr key={d.date}><td>{longDate(d.date)}</td><td className="r">{d.sales_count}</td><td className="r">{formatRupiah(d.total)}</td><td className="r">{formatRupiah(d.gross_profit)}</td><td className="r">{formatRupiah(d.returns_total)}</td><td className="r">{formatRupiah(d.writeoff_loss)}</td></tr>
               ))}
             </tbody>
           </table>

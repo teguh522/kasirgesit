@@ -2,6 +2,20 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-16 — Chip filter sejajar penuh di HP (Selesai)
+- Filter status PO (6 pilihan) membungkus tidak rata di HP. `Chips` di < 640px: 1-3 pilihan membagi lebar sama rata satu baris; 4 pilihan 2 kolom dan 5 atau lebih 3 kolom, semua berukuran sama dengan jarak sama (rata kiri-kanan); padding horizontal 8px di HP agar "Dibatalkan" muat. Akar masalah "chip di kiri": filter status berada langsung di baris flex sehingga lebarnya hanya selebar isi; kini `Chips` `max-sm:w-full`. Berlaku untuk semua chip (Pembelian, Rusak, Laporan, dst.). Hanya tampilan: `Chips.tsx`. Belum diperiksa di browser. Dokumen: frontend.md.
+
+### 2026-12-16 — Tombol Riwayat dan Tutup shift berdampingan di HP (Selesai)
+- Di layar Kasir (< 640px), Riwayat dan Tutup shift kini satu baris sendiri di bawah keterangan shift, berdampingan dengan lebar sama. Hanya tampilan: `ShiftControls.tsx`. Belum diperiksa di browser. Dokumen: frontend.md.
+
+### 2026-12-16 — Menu bawah HP bisa digeser (Selesai)
+- Admin dengan banyak modul (Kasir, Produk, Pembelian, Retur, Opname, Rusak, Laporan, Pengaturan) membuat menu bawah di HP menumpuk. Bilah kini `overflow-x-auto` dengan item minimal 4,5rem dan item aktif digulir ke tengah saat berpindah halaman. Hanya tampilan: `AppShell.tsx`. Belum diperiksa di browser. Dokumen: frontend.md.
+
+### 2026-12-16 — Tahap 22: Barang rusak/kedaluwarsa (Selesai)
+- Fitur baru: kasir melapor barang rusak atau kedaluwarsa (offline pun bisa), admin menyetujui, stok berkurang, dan nilai kerugian masuk laporan. Modul baru `inventory.writeoff` (preset `retail`; **tenant lama perlu dinyalakan lewat konsol platform**), tabel `stock_writeoffs`, `POST /api/sync/writeoffs`, `GET/POST /api/writeoffs`, `POST /api/writeoffs/{id}/approve|reject`, `stock_movements.reason = writeoff`, Dexie version 3 (`writeoffQueue`), halaman `/rusak`, kolom/kartu di laporan stok dan penjualan, tiga tindakan log aktivitas.
+- Keputusan pengguna: kasir lapor lalu admin setuju; kerugian di laporan penjualan dan stok; retur ke supplier tetap terpisah.
+- Dokumen diubah: api.md, data-model.md, offline-sync.md, frontend.md, security.md, architecture.md, roadmap.md, README.md.
+
 ### 2026-12-15 — Ringkasan retur supplier di laporan stok (Selesai)
 - `GET /api/reports/stock` mendapat blok `supplier_returns` (jumlah retur, barang, nilai, dan rincian per penyelesaian pada rentang). Tab Stok, cetak, dan CSV menampilkannya. Tanpa tabel baru. Dokumen: api.md, frontend.md.
 

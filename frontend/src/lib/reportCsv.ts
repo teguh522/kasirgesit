@@ -12,8 +12,11 @@ export interface DailyReport {
   returns_cost: number
   net_total: number
   net_profit: number
+  writeoff_count: number
+  writeoff_loss: number
+  profit_after_writeoff: number
   returns_by_payment: { method: string; count: number; amount: number }[]
-  daily: { date: string; sales_count: number; total: number; discount: number; cost: number; gross_profit: number; returns_total: number }[]
+  daily: { date: string; sales_count: number; total: number; discount: number; cost: number; gross_profit: number; returns_total: number; writeoff_loss: number }[]
   by_payment: { method: string; count: number; amount: number }[]
   by_cashier: { cashier_id: string; name: string; sales_count: number; total: number }[]
   top_products: { product_id: string; name: string; qty: number; revenue: number }[]
@@ -62,10 +65,13 @@ export function reportCsv(r: DailyReport, storeName: string): string {
   add("Nilai retur", r.returns_total)
   add("Omzet bersih", r.net_total)
   add("Laba bersih", r.net_profit)
+  add("Jumlah laporan barang rusak disetujui", r.writeoff_count)
+  add("Kerugian barang rusak", r.writeoff_loss)
+  add("Laba setelah kerugian", r.profit_after_writeoff)
   add()
   add("PER HARI")
-  add("Tanggal", "Transaksi", "Omzet", "Diskon", "Harga pokok", "Laba kotor", "Retur")
-  for (const d of r.daily) add(d.date, d.sales_count, d.total, d.discount, d.cost, d.gross_profit, d.returns_total)
+  add("Tanggal", "Transaksi", "Omzet", "Diskon", "Harga pokok", "Laba kotor", "Retur", "Kerugian barang rusak")
+  for (const d of r.daily) add(d.date, d.sales_count, d.total, d.discount, d.cost, d.gross_profit, d.returns_total, d.writeoff_loss)
   add()
   add("PER METODE BAYAR")
   add("Metode", "Transaksi", "Jumlah")

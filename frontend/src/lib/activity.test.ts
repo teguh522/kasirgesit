@@ -12,7 +12,7 @@ describe("activity", () => {
     expect(actionLabel("return.create")).toBe("Retur")
     expect(actionLabel("lain.lagi")).toBe("lain.lagi")
     expect(actionLabel("sale.price_below")).toBe("Harga jual di bawah harga produk")
-    expect(Object.keys(ACTION_LABEL)).toHaveLength(25)
+    expect(Object.keys(ACTION_LABEL)).toHaveLength(28)
   })
   it("jumlah halaman minimal 1", () => {
     expect(pageCount({ total: 0, per_page: 50 })).toBe(1)

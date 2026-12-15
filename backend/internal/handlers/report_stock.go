@@ -29,6 +29,7 @@ type stockItem struct {
 	Adjustment        int64  `json:"adjustment_qty"`
 	ReturnQty         int64  `json:"return_qty"`
 	SupplierReturnQty int64  `json:"supplier_return_qty"`
+	WriteoffQty       int64  `json:"writeoff_qty"`
 }
 
 func (h *Report) Stock(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +50,7 @@ func (h *Report) Stock(w http.ResponseWriter, r *http.Request) {
 	if err := h.DB.Raw(`SELECT p.id AS product_id, p.barcode, p.name, p.category, p.unit, p.stock, p.min_stock, p.cost_price, p.sell_price,
 			GREATEST(p.stock, 0) * p.cost_price AS stock_value,
 			CASE WHEN p.stock <= 0 THEN 'out' WHEN p.stock <= p.min_stock THEN 'low' ELSE 'ok' END AS status,
-			COALESCE(m.sold, 0) AS sold_qty, COALESCE(m.restock, 0) AS restock, COALESCE(m.adjustment, 0) AS adjustment, COALESCE(m.returned, 0) AS return_qty, COALESCE(m.supplier_returned, 0) AS supplier_return_qty
+			COALESCE(m.sold, 0) AS sold_qty, COALESCE(m.restock, 0) AS restock, COALESCE(m.adjustment, 0) AS adjustment, COALESCE(m.returned, 0) AS return_qty, COALESCE(m.supplier_returned, 0) AS supplier_return_qty, COALESCE(m.writeoff, 0) AS writeoff_qty
 		FROM products p
 		LEFT JOIN (
 			SELECT product_id,
@@ -57,7 +58,8 @@ func (h *Report) Stock(w http.ResponseWriter, r *http.Request) {
 				SUM(CASE WHEN reason = 'restock' THEN qty_change ELSE 0 END) AS restock,
 				SUM(CASE WHEN reason = 'adjustment' THEN qty_change ELSE 0 END) AS adjustment,
 				SUM(CASE WHEN reason = 'return' THEN qty_change ELSE 0 END) AS returned,
-				SUM(CASE WHEN reason = 'supplier_return' THEN -qty_change ELSE 0 END) AS supplier_returned
+				SUM(CASE WHEN reason = 'supplier_return' THEN -qty_change ELSE 0 END) AS supplier_returned,
+				SUM(CASE WHEN reason = 'writeoff' THEN -qty_change ELSE 0 END) AS writeoff
 			FROM stock_movements WHERE store_id = ? AND created_at >= ? AND created_at < ?
 			GROUP BY product_id
 		) m ON m.product_id = p.id
@@ -115,8 +117,30 @@ func (h *Report) Stock(w http.ResponseWriter, r *http.Request) {
 		supRet.Total += r.Total
 	}
 
+	type woRow struct {
+		Reason string `json:"reason"`
+		Count  int64  `json:"count"`
+		Qty    int64  `json:"qty"`
+		Loss   int64  `json:"loss"`
+	}
+	woByReason := []woRow{}
+	if err := h.DB.Raw(`SELECT reason AS reason, COUNT(*) AS count, COALESCE(SUM(approved_qty), 0) AS qty, COALESCE(SUM(loss), 0) AS loss
+		FROM stock_writeoffs WHERE store_id = ? AND status = 'approved' AND decided_at >= ? AND decided_at < ?
+		GROUP BY reason ORDER BY CASE reason WHEN 'damaged' THEN 0 WHEN 'expired' THEN 1 ELSE 2 END`, store, start, end).Scan(&woByReason).Error; err != nil {
+		log.Errorf("report: barang rusak: %v", err)
+		httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
+		return
+	}
+	woSum := woRow{}
+	for _, r := range woByReason {
+		woSum.Count += r.Count
+		woSum.Qty += r.Qty
+		woSum.Loss += r.Loss
+	}
+
 	httpx.JSON(w, http.StatusOK, map[string]any{
-		"from": fromS, "to": toS, "timezone": reportTZ, "generated_at": time.Now().UTC(),
+		"writeoffs": map[string]any{"count": woSum.Count, "qty": woSum.Qty, "loss": woSum.Loss, "by_reason": woByReason},
+		"from":      fromS, "to": toS, "timezone": reportTZ, "generated_at": time.Now().UTC(),
 		"summary": sum, "supplier_returns": map[string]any{"count": supRet.Count, "qty": supRet.Qty, "total": supRet.Total, "by_resolution": byRes},
 		"items": items,
 	})
