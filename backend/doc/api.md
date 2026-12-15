@@ -58,6 +58,8 @@ Semua data dibatasi ke `store_id` (toko aktif) dari token; klien tidak pernah me
 | GET / POST | `/api/purchase-orders` | admin; fitur `purchasing` | Ada (tahap 8) |
 | GET / PUT | `/api/purchase-orders/{id}` | admin; fitur `purchasing` | Ada (tahap 8) |
 | POST | `/api/purchase-orders/{id}/order`, `/receive`, `/close`, `/cancel` | admin; fitur `purchasing` | Ada (tahap 8) |
+| GET / POST | `/api/supplier-returns` | admin; fitur `purchasing` | Selesai (tahap 21) |
+| GET | `/api/supplier-returns/{id}` | admin; fitur `purchasing` | Selesai (tahap 21) |
 | GET / POST | `/api/stock-opnames` | admin; fitur `inventory.opname` | Ada (tahap 10a) |
 | GET | `/api/stock-opnames/{id}` | admin; fitur `inventory.opname` | Ada (tahap 10a) |
 | PUT | `/api/stock-opnames/{id}/items` | admin; fitur `inventory.opname` | Ada (tahap 10a) |
@@ -386,9 +388,11 @@ Query: `from=YYYY-MM-DD&to=YYYY-MM-DD` (opsional; bawaan hari ini; aturan valida
 {
   "from": "2026-12-01", "to": "2026-12-10", "timezone": "Asia/Jakarta", "generated_at": "2026-12-10T05:56:00Z",
   "summary": {"product_count": 120, "total_stock": 3400, "cost_value": 9800000, "sell_value": 13200000, "out_count": 4, "low_count": 9},
+  "supplier_returns": {"count": 3, "qty": 14, "total": 420000,
+                       "by_resolution": [{"resolution": "credit", "count": 2, "qty": 10, "total": 300000}, {"resolution": "refund", "count": 1, "qty": 4, "total": 120000}]},
   "items": [{"product_id": "uuid", "barcode": "8991234500011", "name": "Indomie Goreng", "category": "Makanan", "unit": "pcs",
              "stock": 3, "min_stock": 5, "cost_price": 3000, "sell_price": 3500, "stock_value": 9000,
-             "status": "low", "sold_qty": 40, "restock_qty": 24, "adjustment_qty": -2, "return_qty": 1}]
+             "status": "low", "sold_qty": 40, "restock_qty": 24, "adjustment_qty": -2, "return_qty": 1, "supplier_return_qty": 2}]
 }
 ```
 - Hanya produk **aktif dan belum dihapus**. `status`: `out` bila `stock <= 0`, `low` bila `stock <= min_stock` (dan `min_stock > 0`), selain itu `ok`. Urutan: `out`, `low`, `ok`; di dalam status urut nama.
@@ -396,6 +400,8 @@ Query: `from=YYYY-MM-DD&to=YYYY-MM-DD` (opsional; bawaan hari ini; aturan valida
 - `sold_qty` = Σ jumlah keluar `stock_movements` berasalan `sale`; `restock_qty` = Σ jumlah masuk berasalan `restock`, keduanya untuk `created_at` dalam rentang. `created_at` adalah **waktu server menyimpan** pergerakan, jadi penjualan offline dihitung pada hari ia berhasil dikirim, bukan hari transaksi.
 - `adjustment_qty` (tahap 10a) = Σ `qty_change` bertanda berasalan `adjustment` (hasil stok opname) pada rentang; negatif berarti stok sistem dikurangi. Ditampilkan sebagai kolom "Penyesuaian".
 - `return_qty` (tahap 11) = Σ `qty_change` berasalan `return` pada rentang (barang retur yang dimasukkan kembali ke stok; selalu positif). Tidak mengurangi `sold_qty`.
+- `supplier_return_qty` (tahap 21) = Σ jumlah keluar `stock_movements` berasalan `supplier_return` pada rentang (barang yang dikembalikan ke supplier; positif). Ditampilkan sebagai kolom "Retur supplier".
+- `supplier_returns` (tahap 21) = ringkasan dokumen retur ke supplier yang **dibuat** pada rentang (`supplier_returns.created_at`, zona Asia/Jakarta): `count` dokumen, `qty` total jumlah barang, `total` nilai (Σ `supplier_returns.total`, rupiah bulat), dan `by_resolution` per jenis penyelesaian (hanya jenis yang ada; urut `refund`, `credit`, `replacement`). Selalu ada (nol bila tidak ada retur). Dihitung dari data toko pada token; tidak bergantung modul `purchasing` (hanya modul `reports.stock`).
 - Seluruh produk dikembalikan (tanpa paginasi; batas praktis ribuan baris sama dengan `GET /api/products`).
 
 ## Supplier dan PO (tahap 8, modul `purchasing`)
@@ -447,6 +453,31 @@ Bentuk: `{"id","name","phone","address","note","active","created_at","updated_at
 - `POST /api/purchase-orders/{id}/close` — hanya `partial`: status `received` meski ada sisa (barang sisa tidak akan datang); `completed_at` terisi. Tidak mengubah stok.
 - `POST /api/purchase-orders/{id}/cancel` — hanya `draft`/`ordered`: status `cancelled`. `409` bila sudah ada barang diterima (gunakan `/close`).
 - Semua aksi mengembalikan detail PO terbaru. Tidak ada kunci idempotensi; perlindungan klik ganda memakai kunci baris dan pemeriksaan status/sisa di atas, ditambah tombol yang dinonaktifkan selama proses di UI.
+
+## Retur ke supplier (tahap 21, modul `purchasing`)
+
+**Status: Selesai (tahap 21).** Barang dikembalikan **dari toko ke supplier** (rusak, kedaluwarsa, salah kirim). Berbeda dengan retur penjualan (pelanggan ke toko, tahap 11). Memakai modul **`purchasing`** yang sudah ada (tenant tidak perlu mengaktifkan modul baru): `owner`/`admin`, lewat `TenantGuard`, `403` bila modul mati. Data per toko (`store_id` dari token). Hanya online. Kode: `backend/internal/handlers/supplier_return.go`.
+
+**Prinsip.** Satu dokumen retur = **langsung selesai** dan tidak bisa diubah atau dibatalkan (tanpa status draf). Stok berkurang saat dokumen disimpan. Tidak terikat PO tertentu: pilih supplier lalu produk apa saja di toko; nomor PO atau faktur boleh dicatat di `reference`. Tanpa pelacakan utang: jenis penyelesaian dan nilai hanya **catatan** (aplikasi belum punya modul utang). Bila penyelesaiannya tukar barang, barang pengganti dicatat terpisah lewat Barang masuk atau PO.
+
+- `GET /api/supplier-returns?supplier_id=&from=&to=&q=` — daftar terbaru (maks 200), urut `created_at` menurun. `supplier_id` (UUID, `400` bila tidak valid), `from`/`to` (`YYYY-MM-DD`, Asia/Jakarta, opsional) menyaring tanggal retur; `q` mencari nomor retur, nomor referensi, atau nama supplier. Bentuk ringkas:
+```json
+{"id": "uuid", "number": "RS-20261215-0001", "supplier_id": "uuid", "supplier_name": "PT Sumber Pangan",
+ "resolution": "credit", "reference": "PO-20261201-0003", "note": "Dus penyok", "total": 150000,
+ "item_count": 2, "qty": 12, "created_by": "Admin", "created_at": "..."}
+```
+- `GET /api/supplier-returns/{id}` — detail: ringkas + `items`:
+```json
+"items": [{"id": "uuid", "product_id": "uuid", "barcode": "8991234500011", "name": "Indomie Goreng", "unit": "pcs",
+           "qty": 10, "unit_cost": 3000, "line_total": 30000, "reason": "damaged"}]
+```
+  `404` bila tidak ada atau milik toko lain.
+- `POST /api/supplier-returns` → `201`. Body: `id`* (UUID dibuat klien; kunci idempotensi), `supplier_id`*, `resolution`* (`refund` uang kembali | `credit` potong tagihan | `replacement` tukar barang), `reference` (opsional, ≤ 60), `note` (opsional, ≤ 200), `items`* (1 sampai 200 baris; tiap baris `product_id`* tidak boleh kembar, `qty`* bilangan bulat 1 sampai 1.000.000, `reason`* ∈ `damaged` rusak | `expired` kedaluwarsa | `wrong_item` salah kirim | `other` lainnya). Klien **tidak mengirim harga**.
+  - **`unit_cost` diambil server** dari `products.cost_price` saat ini (disalin ke baris); `line_total = qty × unit_cost`; `total = Σ line_total`.
+  - Dalam **satu transaksi database**: kunci produk (`SELECT ... FOR UPDATE`, urut `id` agar tidak saling tunggu), periksa `qty ≤ stock` (stok tidak boleh menjadi minus akibat retur; `422` "Stok <nama> hanya <n>, tidak bisa diretur <m>."), buat `supplier_returns` dan `supplier_return_items`, `products.stock = stock - qty` (atomik; `updated_at` naik sehingga pull sinkron membawa stok baru), dan satu `stock_movements` per baris (`reason = supplier_return`, `qty_change = -qty`, `ref_id` = id retur, `note` = "Retur <nomor> ke <supplier>"). Dicatat ke log aktivitas (`supplier_return.create`).
+  - **Idempoten:** `id` yang sudah ada di toko ini → `200` dengan detail tersimpan (tanpa efek ganda); `id` milik toko lain → `409`.
+  - Error: `422` supplier tidak dipilih atau tidak ditemukan (supplier yang dihapus ditolak; **supplier nonaktif boleh**, karena barang bisa baru ketahuan bermasalah sesudah kerja sama berakhir), produk tidak ditemukan atau sudah dihapus, jumlah/alasan/penyelesaian tidak valid, stok kurang, produk kembar.
+- **Nomor retur** dibuat server: `RS-YYYYMMDD-NNNN` (tanggal Asia/Jakarta, urut per toko per hari), unik per toko; pembuatan nomor diserialkan per toko dengan kunci advisory database agar dua retur serentak tidak bentrok.
 
 ## Stok opname (tahap 10, modul `inventory.opname`)
 
@@ -547,6 +578,7 @@ Response `200`:
 | `po.order`, `po.receive`, `po.close`, `po.cancel` | status PO | nomor PO; terima: jumlah barang |
 | `opname.complete`, `opname.cancel` | opname | nomor OP; selesai: jumlah produk dan selisih |
 | `return.create` | retur | nomor retur, struk asal, nilai, jumlah barang |
+| `supplier_return.create` | retur ke supplier (tahap 21) | nomor retur, supplier, nilai, jumlah barang, jenis penyelesaian |
 
 Pencatatan **best-effort**: bila gagal menulis, tindakan utama tetap berhasil dan galat ditulis ke log server. Pesan ringkasan berbahasa Indonesia dan tidak memuat sandi, hash, atau token.
 

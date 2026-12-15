@@ -104,6 +104,12 @@ Produksi wajib HTTPS (sertifikat dan blok TLS ditulis `certbot --nginx` di serve
 - Opname **mengubah stok langsung** tanpa bukti fisik: admin bisa menaikkan stok dengan menghitung angka fiktif. Risiko yang diterima di MVP (sama dengan Barang masuk dan PO); belum ada log aktivitas, tetapi opname menyimpan `created_by`, `completed_by`, `completed_at`, dan tiap penyesuaian tercatat di `stock_movements` (`reason = adjustment`, `ref_id` = opname, `note` = nomor), sehingga bisa ditelusuri. Opname yang sudah `completed` tidak bisa diubah atau dibatalkan.
 - Perlindungan klik ganda: baris opname dikunci saat `complete` dan hanya `draft` yang diproses, sehingga penyesuaian tidak diterapkan dua kali.
 
+## Retur ke supplier (tahap 21)
+- Hanya `owner`/`admin` dengan modul `purchasing` aktif (`403` bila mati); kasir tidak melihat menunya dan tidak bisa memanggil endpoint. Semua query difilter `store_id` dari token; `supplier_id` dan `product_id` dari klien selalu diperiksa milik toko ini.
+- **Harga dan nilai dihitung server** (`unit_cost` = harga beli produk saat ini); klien hanya mengirim supplier, produk, jumlah, dan alasan. Jumlah dibatasi stok sehingga retur tidak membuat stok minus.
+- Perlindungan klik ganda dan kirim ulang: `id` retur dibuat klien dan idempoten; produk dikunci saat retur sehingga dua retur serentak tidak melampaui stok.
+- Risiko yang diterima: admin bisa mencatat retur fiktif untuk menyembunyikan selisih stok (mengurangi stok tanpa barang benar-benar keluar). Mitigasi: setiap retur menyimpan `created_by`, `created_at`, supplier, alasan, dan menulis kartu stok (`reason = supplier_return`, `ref_id` = retur), serta dicatat ke log aktivitas (`supplier_return.create`) yang hanya bisa dibaca owner.
+
 ## Retur penjualan (tahap 11)
 - Hanya `owner`/`admin` dengan modul `sales.returns` aktif (`403` bila mati); kasir tidak melihat menunya dan tidak bisa memanggil endpoint. Semua query difilter `store_id` dari token; `sale_id`, `sale_item_id`, dan `shift_id` dari klien selalu diperiksa milik toko ini.
 - **Nilai retur dihitung server** dari baris struk (harga, diskon, jumlah); klien hanya mengirim barang, jumlah, dan penanda masuk-stok. Jumlah dibatasi sisa yang belum diretur sehingga total retur tidak pernah melebihi total struk.

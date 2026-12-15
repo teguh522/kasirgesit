@@ -13,21 +13,22 @@ import (
 // Kontrak lengkap: backend/doc/api.md (GET /api/reports/stock).
 
 type stockItem struct {
-	ProductID  string `json:"product_id"`
-	Barcode    string `json:"barcode"`
-	Name       string `json:"name"`
-	Category   string `json:"category"`
-	Unit       string `json:"unit"`
-	Stock      int64  `json:"stock"`
-	MinStock   int64  `json:"min_stock"`
-	CostPrice  int64  `json:"cost_price"`
-	SellPrice  int64  `json:"sell_price"`
-	StockValue int64  `json:"stock_value"`
-	Status     string `json:"status"`
-	SoldQty    int64  `json:"sold_qty"`
-	Restock    int64  `json:"restock_qty"`
-	Adjustment int64  `json:"adjustment_qty"`
-	ReturnQty  int64  `json:"return_qty"`
+	ProductID         string `json:"product_id"`
+	Barcode           string `json:"barcode"`
+	Name              string `json:"name"`
+	Category          string `json:"category"`
+	Unit              string `json:"unit"`
+	Stock             int64  `json:"stock"`
+	MinStock          int64  `json:"min_stock"`
+	CostPrice         int64  `json:"cost_price"`
+	SellPrice         int64  `json:"sell_price"`
+	StockValue        int64  `json:"stock_value"`
+	Status            string `json:"status"`
+	SoldQty           int64  `json:"sold_qty"`
+	Restock           int64  `json:"restock_qty"`
+	Adjustment        int64  `json:"adjustment_qty"`
+	ReturnQty         int64  `json:"return_qty"`
+	SupplierReturnQty int64  `json:"supplier_return_qty"`
 }
 
 func (h *Report) Stock(w http.ResponseWriter, r *http.Request) {
@@ -48,14 +49,15 @@ func (h *Report) Stock(w http.ResponseWriter, r *http.Request) {
 	if err := h.DB.Raw(`SELECT p.id AS product_id, p.barcode, p.name, p.category, p.unit, p.stock, p.min_stock, p.cost_price, p.sell_price,
 			GREATEST(p.stock, 0) * p.cost_price AS stock_value,
 			CASE WHEN p.stock <= 0 THEN 'out' WHEN p.stock <= p.min_stock THEN 'low' ELSE 'ok' END AS status,
-			COALESCE(m.sold, 0) AS sold_qty, COALESCE(m.restock, 0) AS restock, COALESCE(m.adjustment, 0) AS adjustment, COALESCE(m.returned, 0) AS return_qty
+			COALESCE(m.sold, 0) AS sold_qty, COALESCE(m.restock, 0) AS restock, COALESCE(m.adjustment, 0) AS adjustment, COALESCE(m.returned, 0) AS return_qty, COALESCE(m.supplier_returned, 0) AS supplier_return_qty
 		FROM products p
 		LEFT JOIN (
 			SELECT product_id,
 				SUM(CASE WHEN reason = 'sale' THEN -qty_change ELSE 0 END) AS sold,
 				SUM(CASE WHEN reason = 'restock' THEN qty_change ELSE 0 END) AS restock,
 				SUM(CASE WHEN reason = 'adjustment' THEN qty_change ELSE 0 END) AS adjustment,
-				SUM(CASE WHEN reason = 'return' THEN qty_change ELSE 0 END) AS returned
+				SUM(CASE WHEN reason = 'return' THEN qty_change ELSE 0 END) AS returned,
+				SUM(CASE WHEN reason = 'supplier_return' THEN -qty_change ELSE 0 END) AS supplier_returned
 			FROM stock_movements WHERE store_id = ? AND created_at >= ? AND created_at < ?
 			GROUP BY product_id
 		) m ON m.product_id = p.id
@@ -89,8 +91,33 @@ func (h *Report) Stock(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	type srRow struct {
+		Resolution string `json:"resolution"`
+		Count      int64  `json:"count"`
+		Qty        int64  `json:"qty"`
+		Total      int64  `json:"total"`
+	}
+	byRes := []srRow{}
+	if err := h.DB.Raw(`SELECT r.resolution AS resolution, COUNT(*) AS count, COALESCE(SUM(q.qty), 0) AS qty, COALESCE(SUM(r.total), 0) AS total
+		FROM supplier_returns r
+		LEFT JOIN (SELECT return_id, SUM(qty) AS qty FROM supplier_return_items GROUP BY return_id) q ON q.return_id = r.id
+		WHERE r.store_id = ? AND r.created_at >= ? AND r.created_at < ?
+		GROUP BY r.resolution
+		ORDER BY CASE r.resolution WHEN 'refund' THEN 0 WHEN 'credit' THEN 1 ELSE 2 END`, store, start, end).Scan(&byRes).Error; err != nil {
+		log.Errorf("report: retur supplier: %v", err)
+		httpx.Error(w, http.StatusInternalServerError, "Terjadi gangguan di server. Coba lagi sebentar.")
+		return
+	}
+	supRet := srRow{}
+	for _, r := range byRes {
+		supRet.Count += r.Count
+		supRet.Qty += r.Qty
+		supRet.Total += r.Total
+	}
+
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"from": fromS, "to": toS, "timezone": reportTZ, "generated_at": time.Now().UTC(),
-		"summary": sum, "items": items,
+		"summary": sum, "supplier_returns": map[string]any{"count": supRet.Count, "qty": supRet.Qty, "total": supRet.Total, "by_resolution": byRes},
+		"items": items,
 	})
 }

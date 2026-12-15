@@ -2,6 +2,15 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-15 — Ringkasan retur supplier di laporan stok (Selesai)
+- `GET /api/reports/stock` mendapat blok `supplier_returns` (jumlah retur, barang, nilai, dan rincian per penyelesaian pada rentang). Tab Stok, cetak, dan CSV menampilkannya. Tanpa tabel baru. Dokumen: api.md, frontend.md.
+
+### 2026-12-15 — Tahap 21: Retur ke supplier (Selesai)
+- Fitur baru: mengembalikan barang dari toko ke supplier. Dua tabel baru (`supplier_returns`, `supplier_return_items`), `GET/POST /api/supplier-returns` dan `GET /api/supplier-returns/{id}`, `stock_movements.reason = supplier_return`, `supplier_return_qty` pada laporan stok, tindakan log `supplier_return.create`, dan tab **Retur** di halaman Pembelian. Memakai modul `purchasing` (tenant tidak perlu mengaktifkan apa pun).
+- Keputusan pengguna: langsung selesai tanpa draf; bebas per supplier (tanpa keterkaitan PO); mencatat jenis penyelesaian dan nilai sebagai catatan, tanpa pelacakan utang. Harga diambil server dari harga beli produk; jumlah dibatasi stok.
+- Dokumen diubah: api.md, data-model.md, frontend.md, security.md, offline-sync.md, roadmap.md, README.md.
+- Dampak: `AutoMigrate` menambah dua tabel saat server start; tanpa migrasi data. Stok produk berkurang saat retur disimpan; laporan stok bertambah satu kolom.
+
 ### 2026-12-14 — Meta SEO memakai domain utama (Selesai)
 - `canonical`, Open Graph, dan Twitter card di `frontend/index.html` kembali ke `https://kasirgesit.com/` (tidak lagi `app.`), karena aplikasi dilayani lewat beberapa subdomain. Hanya memengaruhi pratinjau tautan dan mesin pencari; tanpa perubahan kode. Dokumen: frontend.md. Bangun ulang image agar berlaku.
 

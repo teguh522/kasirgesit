@@ -18,37 +18,38 @@ import (
 
 // Kunci tindakan (lihat tabel di doc/api.md).
 const (
-	PasswordChange = "auth.password_change"
-	LogoutAll      = "auth.logout_all"
-	Login          = "auth.login"
-	LoginLocked    = "auth.login_locked"
-	ReceiptReprint = "receipt.reprint"
-	ActivityExport = "activity.export"
-	UserCreate     = "user.create"
-	UserUpdate     = "user.update"
-	StoreUpdate    = "store.update"
-	BranchCreate   = "branch.create"
-	BranchUpdate   = "branch.update"
-	ProductCreate  = "product.create"
-	ProductUpdate  = "product.update"
-	ProductDelete  = "product.delete"
-	ProductImport  = "product.import"
-	ProductRestock = "product.restock"
-	POOrder        = "po.order"
-	POReceive      = "po.receive"
-	POClose        = "po.close"
-	POCancel       = "po.cancel"
-	OpnameComplete = "opname.complete"
-	OpnameCancel   = "opname.cancel"
-	ReturnCreate   = "return.create"
-	SalePriceBelow = "sale.price_below"
+	PasswordChange       = "auth.password_change"
+	LogoutAll            = "auth.logout_all"
+	Login                = "auth.login"
+	LoginLocked          = "auth.login_locked"
+	ReceiptReprint       = "receipt.reprint"
+	ActivityExport       = "activity.export"
+	UserCreate           = "user.create"
+	UserUpdate           = "user.update"
+	StoreUpdate          = "store.update"
+	BranchCreate         = "branch.create"
+	BranchUpdate         = "branch.update"
+	ProductCreate        = "product.create"
+	ProductUpdate        = "product.update"
+	ProductDelete        = "product.delete"
+	ProductImport        = "product.import"
+	ProductRestock       = "product.restock"
+	POOrder              = "po.order"
+	POReceive            = "po.receive"
+	POClose              = "po.close"
+	POCancel             = "po.cancel"
+	OpnameComplete       = "opname.complete"
+	OpnameCancel         = "opname.cancel"
+	ReturnCreate         = "return.create"
+	SalePriceBelow       = "sale.price_below"
+	SupplierReturnCreate = "supplier_return.create"
 )
 
 // Labels dipakai klien dan tes; urutan tidak penting.
 var Actions = []string{
 	PasswordChange, LogoutAll, Login, LoginLocked, ReceiptReprint, ActivityExport, UserCreate, UserUpdate, StoreUpdate, BranchCreate, BranchUpdate,
 	ProductCreate, ProductUpdate, ProductDelete, ProductImport, ProductRestock,
-	POOrder, POReceive, POClose, POCancel, OpnameComplete, OpnameCancel, ReturnCreate, SalePriceBelow,
+	POOrder, POReceive, POClose, POCancel, OpnameComplete, OpnameCancel, ReturnCreate, SalePriceBelow, SupplierReturnCreate,
 }
 
 type Entry struct {

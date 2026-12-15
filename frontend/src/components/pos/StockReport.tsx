@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { api } from "@/lib/api"
 import { formatRupiah } from "@/lib/format"
 import { signed } from "@/lib/opname"
+import { RESOLUTION_LABEL } from "@/lib/supplierReturn"
 import { filterStock, STATUS_LABEL, stockCsv, stockFileName, type StockItem, type StockReportData, type StockStatus } from "@/lib/stockReportCsv"
 
 const th = "py-2 pr-4 text-left text-xs font-semibold text-muted-foreground"
@@ -105,7 +106,40 @@ export function StockReport({ from, to, storeName, address, reloadKey, actionsSl
             <Stat label="Stok habis" value={String(data.summary.out_count)} />
             <Stat label="Stok menipis" value={String(data.summary.low_count)} />
           </div>
-          <p className="text-sm text-muted-foreground">Stok adalah kondisi saat ini. Terjual, Masuk, Penyesuaian (stok opname), dan Retur (barang masuk stok) dihitung pada rentang tanggal yang dipilih.</p>
+          <Card className="shadow-card">
+            <CardContent className="grid gap-2 pt-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-muted-foreground">Retur ke supplier pada rentang ini</p>
+                  <p className="text-sm text-muted-foreground">{data.supplier_returns.count} retur, {data.supplier_returns.qty} barang</p>
+                </div>
+                <p className="num text-2xl font-extrabold">{formatRupiah(data.supplier_returns.total)}</p>
+              </div>
+              {data.supplier_returns.by_resolution.length > 0 && (
+                <table className="w-full text-[15px]">
+                  <thead>
+                    <tr>
+                      <th className={th}>Penyelesaian</th>
+                      <th className={`${th} text-right`}>Retur</th>
+                      <th className={`${th} text-right`}>Barang</th>
+                      <th className={`${th} text-right`}>Nilai</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.supplier_returns.by_resolution.map((x) => (
+                      <tr key={x.resolution} className="border-t">
+                        <td className="py-2 pr-4">{RESOLUTION_LABEL[x.resolution]}</td>
+                        <td className={num}>{x.count}</td>
+                        <td className={num}>{x.qty}</td>
+                        <td className={num}>{formatRupiah(x.total)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </CardContent>
+          </Card>
+          <p className="text-sm text-muted-foreground">Stok adalah kondisi saat ini. Terjual, Masuk, Penyesuaian (stok opname), Retur (barang masuk stok), dan Retur supplier (barang keluar ke supplier) dihitung pada rentang tanggal yang dipilih.</p>
 
           <div className="flex flex-wrap items-center gap-3">
             <Chips
@@ -136,6 +170,7 @@ export function StockReport({ from, to, storeName, address, reloadKey, actionsSl
                       <th className={`${th} text-right`}>Masuk</th>
                       <th className={`${th} text-right`}>Penyesuaian</th>
                       <th className={`${th} text-right`}>Retur</th>
+                      <th className={`${th} text-right`}>Retur supplier</th>
                       <th className={`${th} text-right`}>Nilai</th>
                     </tr>
                   </thead>
@@ -153,6 +188,7 @@ export function StockReport({ from, to, storeName, address, reloadKey, actionsSl
                         <td className={num}>{i.restock_qty}</td>
                         <td className={num}>{signed(i.adjustment_qty)}</td>
                         <td className={num}>{i.return_qty}</td>
+                        <td className={num}>{i.supplier_return_qty}</td>
                         <td className={num}>{formatRupiah(i.stock_value)}</td>
                       </tr>
                     ))}
@@ -178,7 +214,7 @@ function StockPrint({ data, items, storeName, address }: { data: StockReportData
       <h1>{storeName}</h1>
       {address && <p>{address}</p>}
       <h2>Laporan stok</h2>
-      <p>Pergerakan (Terjual, Masuk, Penyesuaian, Retur): {range}</p>
+      <p>Pergerakan (Terjual, Masuk, Penyesuaian, Retur, Retur supplier): {range}</p>
       <p>Dicetak: {printed}. Stok adalah kondisi saat dicetak.</p>
       <h3>Ringkasan</h3>
       <table>
@@ -187,12 +223,16 @@ function StockPrint({ data, items, storeName, address }: { data: StockReportData
           <tr><td>Nilai persediaan (harga beli)</td><td className="r">{formatRupiah(data.summary.cost_value)}</td></tr>
           <tr><td>Stok habis</td><td className="r">{data.summary.out_count}</td></tr>
           <tr><td>Stok menipis</td><td className="r">{data.summary.low_count}</td></tr>
+          <tr><td>Retur ke supplier ({data.supplier_returns.count} retur, {data.supplier_returns.qty} barang)</td><td className="r">{formatRupiah(data.supplier_returns.total)}</td></tr>
+          {data.supplier_returns.by_resolution.map((x) => (
+            <tr key={x.resolution}><td>&nbsp;&nbsp;{RESOLUTION_LABEL[x.resolution]} ({x.count} retur, {x.qty} barang)</td><td className="r">{formatRupiah(x.total)}</td></tr>
+          ))}
         </tbody>
       </table>
       <h3>Produk ({items.length})</h3>
       <table>
         <thead>
-          <tr><th>Produk</th><th>Status</th><th className="r">Stok</th><th className="r">Min.</th><th className="r">Terjual</th><th className="r">Masuk</th><th className="r">Penyes.</th><th className="r">Retur</th><th className="r">Nilai</th></tr>
+          <tr><th>Produk</th><th>Status</th><th className="r">Stok</th><th className="r">Min.</th><th className="r">Terjual</th><th className="r">Masuk</th><th className="r">Penyes.</th><th className="r">Retur</th><th className="r">Retur sup.</th><th className="r">Nilai</th></tr>
         </thead>
         <tbody>
           {items.map((i) => (
@@ -205,6 +245,7 @@ function StockPrint({ data, items, storeName, address }: { data: StockReportData
               <td className="r">{i.restock_qty}</td>
               <td className="r">{signed(i.adjustment_qty)}</td>
               <td className="r">{i.return_qty}</td>
+              <td className="r">{i.supplier_return_qty}</td>
               <td className="r">{formatRupiah(i.stock_value)}</td>
             </tr>
           ))}

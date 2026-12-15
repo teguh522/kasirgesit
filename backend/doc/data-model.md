@@ -87,7 +87,7 @@ Bentuk yang sama dipakai untuk transaksi **lokal** di IndexedDB (lihat [offline-
 `id uuid PK`, `sale_id uuid` (FK, hapus berantai), `store_id`, `method` (`cash` | `qris` | `transfer`), `amount bigint` (bagian dari total yang dialokasikan ke metode ini; bukan uang diterima).
 
 ### stock_movements
-`id uuid PK`, `store_id`, `product_id uuid` (index), `qty_change int` (negatif = keluar), `reason` (`sale` | `restock` | `adjustment` | `return`), `ref_id uuid` (index; id penjualan bila `reason = sale`; id PO bila `restock` berasal dari penerimaan PO (tahap 8); id opname bila `reason = adjustment` (tahap 10, `note` = nomor opname); id retur bila `reason = return` (tahap 11, `note` = nomor retur, hanya barang yang masuk stok); kosong untuk barang masuk manual), `note` (teks ≤ 200, bawaan kosong; diisi pada `restock`), `created_at`. Kartu stok; **`products.stock` tetap angka utama** (diperbarui bersamaan dengan baris ini dalam satu transaksi database).
+`id uuid PK`, `store_id`, `product_id uuid` (index), `qty_change int` (negatif = keluar), `reason` (`sale` | `restock` | `adjustment` | `return` | `supplier_return`), `ref_id uuid` (index; id penjualan bila `reason = sale`; id PO bila `restock` berasal dari penerimaan PO (tahap 8); id opname bila `reason = adjustment` (tahap 10, `note` = nomor opname); id retur bila `reason = return` (tahap 11, `note` = nomor retur, hanya barang yang masuk stok); id retur supplier bila `reason = supplier_return` (tahap 21, `qty_change` negatif, `note` = "Retur <nomor> ke <supplier>"); kosong untuk barang masuk manual), `note` (teks ≤ 200, bawaan kosong; diisi pada `restock`), `created_at`. Kartu stok; **`products.stock` tetap angka utama** (diperbarui bersamaan dengan baris ini dalam satu transaksi database).
 
 ## Tabel shift (tahap 5: Ada)
 
@@ -270,3 +270,35 @@ Kode: `backend/internal/models/returns.go`. Semua tabel per toko (`store_id`), t
 | restock | bool | true = stok bertambah dan harga pokok kembali; false = rusak |
 
 Jumlah yang sudah diretur per baris struk **tidak disimpan**: dihitung `SUM(sale_return_items.qty)` per `sale_item_id` (di dalam transaksi dengan baris struk dikunci).
+
+## Retur ke supplier (tahap 21: Selesai)
+
+Kode: `backend/internal/models/supplier_return.go`. Tabel per toko (`store_id`), tanpa `tenant_id`. Dibuat oleh `AutoMigrate`; tidak ada migrasi data. Aturan lengkap: [api.md](api.md#retur-ke-supplier-tahap-21-modul-purchasing).
+
+### supplier_returns
+| Kolom | Tipe | Catatan |
+| --- | --- | --- |
+| id | uuid PK | dibuat di klien (kunci idempotensi) |
+| store_id | uint, index, wajib | unik bersama `number` |
+| number | text, wajib | `RS-YYYYMMDD-NNNN`, unik per toko |
+| supplier_id | uuid, index, wajib | tanpa FK (supplier hanya di-soft-delete) |
+| resolution | text, wajib | `refund` \| `credit` \| `replacement` |
+| reference | text ≤ 60 | nomor PO atau faktur (catatan bebas); bawaan kosong |
+| note | text ≤ 200 | bawaan kosong |
+| total | bigint, wajib | Σ `line_total`; rupiah bulat |
+| created_by | uuid | admin/owner yang mencatat |
+| created_at | timestamptz, index | tanggal retur untuk daftar (Asia/Jakarta) |
+
+### supplier_return_items
+| Kolom | Tipe | Catatan |
+| --- | --- | --- |
+| id | uuid PK | |
+| return_id | uuid, index, wajib | |
+| product_id | uuid, index, wajib | tanpa FK |
+| barcode, name, unit | text | salinan dari produk saat retur |
+| qty | int, wajib | 1..1.000.000 dan ≤ stok saat retur |
+| unit_cost | bigint, wajib | `products.cost_price` saat retur (dari server) |
+| line_total | bigint, wajib | `qty × unit_cost` |
+| reason | text, wajib | `damaged` \| `expired` \| `wrong_item` \| `other` |
+
+Dokumen retur supplier tidak pernah diubah atau dihapus setelah dibuat.

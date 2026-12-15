@@ -92,7 +92,10 @@ func newTenantEnv(t *testing.T) *tenantEnv {
 	h("GET /api/stores", stores.List, authed, tenant, owner)
 	h("POST /api/stores", stores.Create, authed, tenant, owner)
 	h("PUT /api/stores/{id}", stores.Update, authed, tenant, owner)
-	sup, pos := &Suppliers{DB: db}, &PurchaseOrders{DB: db}
+	sup, pos, srs := &Suppliers{DB: db}, &PurchaseOrders{DB: db}, &SupplierReturns{DB: db}
+	h("GET /api/supplier-returns", srs.List, authed, tenant, admin, middleware.RequireFeature(features.Purchasing))
+	h("POST /api/supplier-returns", srs.Create, authed, tenant, admin, middleware.RequireFeature(features.Purchasing))
+	h("GET /api/supplier-returns/{id}", srs.Get, authed, tenant, admin, middleware.RequireFeature(features.Purchasing))
 	pur := middleware.RequireFeature(features.Purchasing)
 	h("GET /api/suppliers", sup.List, authed, tenant, admin, pur)
 	h("POST /api/suppliers", sup.Create, authed, tenant, admin, pur)

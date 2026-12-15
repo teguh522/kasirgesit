@@ -112,7 +112,7 @@ func main() {
 	handle("POST /api/sync/transactions", syncH.Transactions, authed, tenant, staff)
 	handle("POST /api/sync/shifts", syncH.Shifts, authed, tenant, staff)
 	handle("POST /api/sync/activity", syncH.Activity, authed, tenant, staff)
-	suppliers, pos := &handlers.Suppliers{DB: db}, &handlers.PurchaseOrders{DB: db}
+	suppliers, pos, supRets := &handlers.Suppliers{DB: db}, &handlers.PurchaseOrders{DB: db}, &handlers.SupplierReturns{DB: db}
 	purchasing := feature(features.Purchasing)
 	handle("GET /api/suppliers", suppliers.List, authed, tenant, admin, purchasing)
 	handle("POST /api/suppliers", suppliers.Create, authed, tenant, admin, purchasing)
@@ -126,6 +126,9 @@ func main() {
 	handle("POST /api/purchase-orders/{id}/receive", pos.Receive, authed, tenant, admin, purchasing)
 	handle("POST /api/purchase-orders/{id}/close", pos.Close, authed, tenant, admin, purchasing)
 	handle("POST /api/purchase-orders/{id}/cancel", pos.Cancel, authed, tenant, admin, purchasing)
+	handle("GET /api/supplier-returns", supRets.List, authed, tenant, admin, purchasing)
+	handle("POST /api/supplier-returns", supRets.Create, authed, tenant, admin, purchasing)
+	handle("GET /api/supplier-returns/{id}", supRets.Get, authed, tenant, admin, purchasing)
 	handle("GET /api/reports/daily", reportH.Daily, authed, tenant, admin, feature(features.ReportsSales))
 	returnsH := &handlers.Returns{DB: db}
 	salesReturns := feature(features.SalesReturns)

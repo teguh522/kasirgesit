@@ -161,6 +161,15 @@ Lanjutan tinjauan OWASP. Rancangan: [security.md](security.md#integritas-harga-d
 - **20b Frontend** (Selesai, 2026-12-12): label `sale.price_below` di halaman Log aktivitas.
 - Di luar tahap 20 (ditunda): menolak harga di bawah harga produk (butuh kebijakan diskon), kirim log sistem ke layanan eksternal.
 
+## Tahap 21 — Retur ke supplier (Selesai)
+Barang dikembalikan dari toko ke supplier, memakai modul `purchasing`. Rancangan: [api.md](api.md#retur-ke-supplier-tahap-21-modul-purchasing), [data-model.md](data-model.md#retur-ke-supplier-tahap-21-direncanakan), [frontend.md](frontend.md#retur-ke-supplier-tahap-21-direncanakan), [security.md](security.md#retur-ke-supplier-tahap-21), [offline-sync.md](offline-sync.md#retur-ke-supplier-tahap-21).
+
+Keputusan pengguna: dokumen **langsung selesai** (tanpa draf), **bebas per supplier** (tidak harus dari PO; nomor PO/faktur boleh dicatat), mencatat **jenis penyelesaian** (uang kembali, potong tagihan, tukar barang) dan **nilai** sebagai catatan saja (tanpa pelacakan utang); modul `purchasing` dipakai ulang sehingga tenant tidak perlu mengaktifkan modul baru.
+
+- **21a Backend** (Selesai): model `SupplierReturn` dan `SupplierReturnItem`, `GET/POST /api/supplier-returns`, `GET /api/supplier-returns/{id}`, `stock_movements` `reason = supplier_return`, `supplier_return_qty` di laporan stok, tindakan log `supplier_return.create`, tes.
+- **21b Frontend** (Selesai): tab Retur di halaman Pembelian, form, detail dan cetak bukti, kolom Retur supplier di laporan stok (tabel dan CSV), label log aktivitas.
+- Di luar tahap 21 (ditunda): hutang dan pembayaran ke supplier (pelunasan potong tagihan), retur dari PO tertentu dengan batas jumlah diterima, pembatalan retur, status pengiriman, retur offline, foto bukti.
+
 ## Sebelum dipakai di toko (belum terverifikasi)
 Bukan fitur baru; semuanya belum pernah dicoba di lingkungan nyata. Centang di sini setelah dicoba dan catat hasilnya.
 - [ ] **Pemindai barcode USB**: scan di layar Kasir dan Produk, termasuk barcode yang tidak ditemukan.
@@ -180,7 +189,7 @@ Urutan menurut manfaat untuk toko dan seberapa mungkin dibutuhkan; belum dijadwa
 | (masuk Tahap 10) | **Stok opname** | Dikerjakan sebagai Tahap 10 (sesi opname). Koreksi cepat per produk tanpa sesi tetap ditunda. |
 | (masuk Tahap 12) | **Ganti sandi mandiri dan kelola kasir** | Kelola kasir sudah ada (tahap 7d, halaman Pengguna); ganti sandi mandiri dikerjakan sebagai Tahap 12. Pencabutan token dan "lupa sandi" tetap ditunda. Lihat "Yang belum ada" di [security.md](security.md#yang-belum-ada-catat-sebelum-dibangun). |
 | (masuk Tahap 15) | **Log aktivitas** (versi server) | Menutup risiko yang diterima di [security.md](security.md): cetak ulang struk, impor produk, transaksi dengan harga yang dipilih sendiri, dan void/ubah harga tidak berjejak. |
-| (masuk Tahap 8) | **Supplier dan PO** | Dikerjakan sebagai Tahap 8. Hutang/pembayaran supplier dan retur ke supplier tetap ditunda. |
+| (masuk Tahap 8) | **Supplier dan PO** | Dikerjakan sebagai Tahap 8. Hutang/pembayaran supplier tetap ditunda; retur ke supplier dikerjakan di Tahap 21. |
 | Sedang | **Pengelolaan kategori sebagai tabel** | Versi ringan (rapikan teks di server) dikerjakan sebagai Tahap 14. Tabel kategori, ganti nama massal, dan gabung kategori tetap ditunda. |
 | Rendah | **Promo, member/poin** | Tambahan untuk pelanggan; belum mendesak. |
 | Rendah | **Printer ESC/POS langsung** | `window.print()` cukup untuk MVP. |
