@@ -388,7 +388,7 @@ func TestUsers_OwnerOnlyAndAccessRows(t *testing.T) {
 	e := newTenantEnv(t)
 	tokA := e.tokenFor("usaha-a")
 
-	s, body := e.do("POST", "/api/users", tokA, map[string]any{"username": "Sari", "name": "Sari", "role": "cashier", "password": "1234", "store_ids": []uint{e.storeA.ID}})
+	s, body := e.do("POST", "/api/users", tokA, map[string]any{"username": "Sari", "name": "Sari", "role": "cashier", "password": "123456", "store_ids": []uint{e.storeA.ID}})
 	if s != 201 {
 		t.Fatalf("buat kasir: %d %s", s, body)
 	}
@@ -404,11 +404,11 @@ func TestUsers_OwnerOnlyAndAccessRows(t *testing.T) {
 	}
 	// Username boleh sama di tenant lain.
 	tokB := e.tokenFor("usaha-b")
-	if s, body := e.do("POST", "/api/users", tokB, map[string]any{"username": "sari", "name": "Sari B", "role": "cashier", "password": "1234", "store_ids": []uint{e.storeB.ID}}); s != 201 {
+	if s, body := e.do("POST", "/api/users", tokB, map[string]any{"username": "sari", "name": "Sari B", "role": "cashier", "password": "123456", "store_ids": []uint{e.storeB.ID}}); s != 201 {
 		t.Fatalf("username sama di tenant lain: %d %s", s, body)
 	}
 	// Username kembar dalam satu tenant ditolak.
-	if s, _ := e.do("POST", "/api/users", tokA, map[string]any{"username": "sari", "name": "Dua", "role": "cashier", "password": "1234", "store_ids": []uint{e.storeA.ID}}); s != 409 {
+	if s, _ := e.do("POST", "/api/users", tokA, map[string]any{"username": "sari", "name": "Dua", "role": "cashier", "password": "123456", "store_ids": []uint{e.storeA.ID}}); s != 409 {
 		t.Fatalf("username kembar: %d, want 409", s)
 	}
 	// Owner tidak bisa dibuat atau diturunkan lewat endpoint ini.
@@ -556,7 +556,7 @@ func TestUsers_StoreIDsAndLimit(t *testing.T) {
 	e.db.Create(&s2)
 	// store_ids wajib, dan harus toko milik tenant.
 	for name, ids := range map[string][]uint{"kosong": {}, "tenant lain": {e.storeB.ID}, "campur": {e.storeA.ID, e.storeB.ID}} {
-		if s, _ := e.do("POST", "/api/users", tok, map[string]any{"username": "u" + name[:2], "name": "U", "role": "cashier", "password": "1234", "store_ids": ids}); s != 422 {
+		if s, _ := e.do("POST", "/api/users", tok, map[string]any{"username": "u" + name[:2], "name": "U", "role": "cashier", "password": "123456", "store_ids": ids}); s != 422 {
 			t.Fatalf("%s: %d, want 422", name, s)
 		}
 	}
@@ -596,12 +596,12 @@ func TestUsers_StoreIDsAndLimit(t *testing.T) {
 	}
 	// Batas pengguna.
 	e.db.Model(&models.Tenant{}).Where("id = ?", e.tenA.ID).Update("max_users", 2) // owner + dua
-	if s, _ := e.do("POST", "/api/users", tok, map[string]any{"username": "tiga", "name": "Tiga", "role": "cashier", "password": "1234", "store_ids": []uint{e.storeA.ID}}); s != 409 {
+	if s, _ := e.do("POST", "/api/users", tok, map[string]any{"username": "tiga", "name": "Tiga", "role": "cashier", "password": "123456", "store_ids": []uint{e.storeA.ID}}); s != 409 {
 		t.Fatalf("lewat batas pengguna: %d, want 409", s)
 	}
 	// Nonaktifkan lalu aktifkan kembali saat penuh.
 	e.do("PUT", "/api/users/"+made.ID, tok, map[string]any{"username": "dua", "name": "Dua", "role": "admin", "active": false})
-	if s, _ := e.do("POST", "/api/users", tok, map[string]any{"username": "tiga", "name": "Tiga", "role": "cashier", "password": "1234", "store_ids": []uint{e.storeA.ID}}); s != 201 {
+	if s, _ := e.do("POST", "/api/users", tok, map[string]any{"username": "tiga", "name": "Tiga", "role": "cashier", "password": "123456", "store_ids": []uint{e.storeA.ID}}); s != 201 {
 		t.Fatalf("buat setelah nonaktif: %d, want 201", s)
 	}
 	if s, _ := e.do("PUT", "/api/users/"+made.ID, tok, map[string]any{"username": "dua", "name": "Dua", "role": "admin", "active": true}); s != 409 {

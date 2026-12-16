@@ -91,7 +91,7 @@ function UserDialog({ target, stores, onClose, onSaved }: { target: OwnerUser | 
             </div>
           )}
           <div className="grid gap-1.5">
-            <Label htmlFor="u-pass">{form.role === "cashier" ? "PIN (minimal 4 karakter)" : "Kata sandi (minimal 8 karakter)"}</Label>
+            <Label htmlFor="u-pass">{form.role === "cashier" ? "PIN (minimal 6 karakter)" : "Kata sandi (minimal 8 karakter)"}</Label>
             <Input id="u-pass" type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
             {target && <p className="text-xs text-muted-foreground">Kosongkan bila tidak ingin mengubahnya.</p>}
           </div>

@@ -2,6 +2,10 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-17 — PIN kasir minimal 6 karakter (Selesai)
+- Dari tinjauan keamanan: PIN 4 angka bisa ditebak offline dari hash di IndexedDB perangkat yang dicuri. Pembuatan/ubah pengguna dan ganti PIN sendiri kini mewajibkan minimal 6 karakter (server dan klien). PIN lama tetap bisa dipakai masuk sampai diganti; login tidak berubah.
+- Dokumen diubah: security.md, api.md.
+
 ### 2026-12-18 — Barcode otomatis di form produk (Selesai)
 - Tombol **Buat otomatis** di kolom Barcode untuk barang tanpa barcode: EAN-13 berawalan 200 (pemakaian internal), angka acak, angka cek, dicek unik terhadap produk di perangkat. Hanya klien (`lib/barcode.ts`); server tidak berubah.
 - Dokumen diubah: frontend.md, api.md.

@@ -19,7 +19,7 @@ Hak akses **ditegakkan di server** (`RequireRole`). Menyembunyikan tombol di UI 
 
 ## Autentikasi
 
-- Login `POST /api/auth/login` dengan **kode usaha** + username + sandi (tahap 7). Sandi admin/owner minimal 8 karakter; PIN kasir minimal 4 karakter.
+- Login `POST /api/auth/login` dengan **kode usaha** + username + sandi (tahap 7). Sandi admin/owner minimal 8 karakter; PIN kasir minimal 6 karakter (sejak 2026-12-17; sebelumnya 4). PIN yang sudah ada tetap berlaku sampai diganti.
 - Disimpan bcrypt (`DefaultCost`). Respons login memakai pesan sama untuk "user tidak ada" dan "sandi salah", dan tetap menjalankan bcrypt dummy agar waktu respons seragam.
 - **Batas percobaan:** 5 gagal per menit per `tenant|username|IP` (tahap 7; sebelumnya `username|IP`) → `429`. Penting karena PIN pendek. Disimpan di memori proses (hilang saat restart; belum cocok untuk banyak instance). Dilengkapi bucket per akun dan per pengguna: lihat [Pembatas laju (tahap 19)](#pembatas-laju-tahap-19). IP dari `RemoteAddr` saja, **bukan** `X-Forwarded-For` (bisa dipalsukan). Bila nanti di belakang reverse proxy, ubah dengan sengaja dan catat di sini.
 - JWT HS256, berlaku 8 jam (satu shift; sebelumnya 12 jam; berlaku juga untuk token konsol platform), klaim: `sub` (user id), `tid` (tenant id, tahap 7), `sid` (store id aktif), `role`, `aud` (`tenant` atau `platform`, tahap 7). Hanya HS256 yang diterima (`WithValidMethods`), token `alg:none` ditolak.
@@ -67,7 +67,7 @@ Hanya origin di `CORS_ORIGINS` (default `http://localhost:5173`) yang mendapat h
 | Data | Disimpan di | Risiko / catatan |
 | --- | --- | --- |
 | JWT | `localStorage` | Bisa dibaca skrip bila ada XSS. Mitigasi: tidak ada `dangerouslySetInnerHTML`, React meng-escape; tinjau ulang bila menambah konten HTML dari luar. Perlu offline, jadi cookie httpOnly tidak dipakai di MVP. |
-| Hash kredensial | IndexedDB | PBKDF2-SHA256 210.000 iterasi + salt acak per akun. Pelaku yang punya akses ke perangkat bisa mencoba menebak PIN pendek secara offline; karena itu perangkat kasir harus dilindungi (kunci layar OS, akun OS tersendiri). Batas percobaan **tidak** berlaku untuk verifikasi offline. |
+| Hash kredensial | IndexedDB | PBKDF2-SHA256 210.000 iterasi + salt acak per akun. Pelaku yang punya akses ke perangkat bisa mencoba menebak PIN pendek secara offline (PIN baru minimal 6 karakter mempersulit ini 100 kali dibanding 4 angka); karena itu perangkat kasir harus dilindungi (kunci layar OS, akun OS tersendiri). Batas percobaan **tidak** berlaku untuk verifikasi offline. |
 | Data produk | IndexedDB | Tidak rahasia, tetapi memuat harga beli. Dipakai kasir; pertimbangkan menyembunyikan `cost_price` dari kasir sebelum multi-toko. |
 
 Keluar (logout) menghapus token dan user sesi, tetapi **tidak** menghapus data lokal dan hash kredensial (agar kasir lain bisa masuk offline di perangkat yang sama).
@@ -125,7 +125,7 @@ Produksi wajib HTTPS (sertifikat dan blok TLS ditulis `certbot --nginx` di serve
 ## Ganti sandi sendiri (tahap 12)
 - `POST /api/auth/change-password` untuk semua peran; mengubah **hanya** sandi milik pengguna di token (`sub`), tidak ada ID dari klien.
 - Wajib menyertakan sandi lama (melindungi dari perangkat yang ditinggal dalam keadaan masuk). Salah sandi lama dihitung ke pembatas login (5/menit per tenant+username+IP) dan memakai pesan yang sama untuk semua kegagalan sandi.
-- Aturan panjang sama dengan pengelolaan pengguna (admin/owner 8, PIN kasir 4); maksimal 72 byte karena bcrypt.
+- Aturan panjang sama dengan pengelolaan pengguna (admin/owner 8, PIN kasir 6); maksimal 72 byte karena bcrypt.
 - Setelah sandi diganti, token di perangkat lain dicabut (tahap 16). Sisa risiko: login **offline** di perangkat lain tetap menerima sandi lama sampai perangkat itu terhubung ke server (hash lokal hanya diperbarui di perangkat yang mengganti); begitu online, token ditolak dan pengguna harus masuk dengan sandi baru.
 - Pemilik yang lupa sandi masih dibantu platform admin; admin/kasir dibantu owner lewat halaman Pengguna. **Tahap 23:** platform admin kini bisa mengatur ulang sandi siapa pun (owner, admin, kasir) lewat konsol platform, lihat [Reset sandi oleh platform](#reset-sandi-oleh-platform-tahap-23).
 

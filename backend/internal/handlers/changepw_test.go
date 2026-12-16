@@ -72,13 +72,13 @@ func TestChangePassword_CashierPIN(t *testing.T) {
 	e.db.Create(&kasir)
 	e.db.Create(&models.UserStore{UserID: kasir.ID, StoreID: e.storeA.ID})
 	tok := e.tokenForUser("usaha-a", "kasir", "1234")
-	if s, b := e.changePw(tok, "1234", "123"); s != 422 || !strings.Contains(b, "PIN baru minimal 4") {
+	if s, b := e.changePw(tok, "1234", "12345"); s != 422 || !strings.Contains(b, "PIN baru minimal 6") {
 		t.Fatalf("PIN pendek: %d %s", s, b)
 	}
-	if s, b := e.changePw(tok, "1234", "5678"); s != 200 {
+	if s, b := e.changePw(tok, "1234", "567890"); s != 200 {
 		t.Fatalf("PIN baru: %d %s", s, b)
 	}
-	if s, _ := e.login("usaha-a", "kasir", "5678"); s != 200 {
+	if s, _ := e.login("usaha-a", "kasir", "567890"); s != 200 {
 		t.Fatalf("login PIN baru: %d", s)
 	}
 }

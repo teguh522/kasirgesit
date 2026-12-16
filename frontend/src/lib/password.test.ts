@@ -4,11 +4,11 @@ import { validatePasswordChange as v } from "@/lib/password"
 
 describe("validatePasswordChange", () => {
   it("menerima sandi sah", () => expect(v("admin", "lama-123", "baru-12345", "baru-12345")).toBeNull())
-  it("admin minimal 8, kasir minimal 4", () => {
+  it("admin minimal 8, kasir minimal 6", () => {
     expect(v("admin", "lama", "pendek", "pendek")).toMatch(/minimal 8/)
     expect(v("owner", "lama", "1234567", "1234567")).toMatch(/minimal 8/)
-    expect(v("cashier", "1234", "567", "567")).toMatch(/PIN baru minimal 4/)
-    expect(v("cashier", "1234", "5678", "5678")).toBeNull()
+    expect(v("cashier", "123456", "12345", "12345")).toMatch(/PIN baru minimal 6/)
+    expect(v("cashier", "123456", "567890", "567890")).toBeNull()
   })
   it("menolak sandi lama kosong, sama dengan lama, atau ulangan beda", () => {
     expect(v("admin", "", "baru-12345", "baru-12345")).toMatch(/Isi sandi saat ini/)

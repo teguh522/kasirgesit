@@ -314,8 +314,8 @@ func (a *Auth) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	a.limiter.reset(key)
 
 	switch {
-	case u.Role == models.RoleCashier && len(req.NewPassword) < 4:
-		httpx.Error(w, http.StatusUnprocessableEntity, "PIN baru minimal 4 karakter.")
+	case u.Role == models.RoleCashier && len(req.NewPassword) < 6:
+		httpx.Error(w, http.StatusUnprocessableEntity, "PIN baru minimal 6 karakter.")
 		return
 	case u.Role != models.RoleCashier && len(req.NewPassword) < 8:
 		httpx.Error(w, http.StatusUnprocessableEntity, "Kata sandi baru minimal 8 karakter.")

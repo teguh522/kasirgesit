@@ -61,10 +61,10 @@ func TestSession_OwnerChangesRevokeThatUser(t *testing.T) {
 	e := newTenantEnv(t)
 	owner := e.tokenFor("usaha-a")
 	mk := func(name string) string {
-		if s, b := e.do("POST", "/api/users", owner, map[string]any{"username": name, "name": name, "role": "cashier", "password": "1234", "store_ids": []uint{e.storeA.ID}}); s != 201 {
+		if s, b := e.do("POST", "/api/users", owner, map[string]any{"username": name, "name": name, "role": "cashier", "password": "123456", "store_ids": []uint{e.storeA.ID}}); s != 201 {
 			t.Fatalf("buat %s: %d %s", name, s, b)
 		}
-		return e.tokenForUser("usaha-a", name, "1234")
+		return e.tokenForUser("usaha-a", name, "123456")
 	}
 	id := func(name string) string {
 		var u models.User
@@ -79,7 +79,7 @@ func TestSession_OwnerChangesRevokeThatUser(t *testing.T) {
 	}
 	tokens := map[string]string{"reset": mk("reset"), "nonaktif": mk("nonaktif"), "peran": mk("peran"), "toko": mk("toko"), "sama": mk("sama")}
 
-	put("reset", map[string]any{"role": "cashier", "password": "9999"})
+	put("reset", map[string]any{"role": "cashier", "password": "999999"})
 	put("nonaktif", map[string]any{"role": "cashier", "active": false})
 	put("peran", map[string]any{"role": "admin"})
 	put("toko", map[string]any{"role": "cashier", "store_ids": []uint{e.storeA.ID}})
@@ -97,10 +97,10 @@ func TestSession_OwnerChangesRevokeThatUser(t *testing.T) {
 		t.Error("owner tidak terpengaruh")
 	}
 	// pengguna dinonaktifkan tidak bisa masuk lagi dan reset memakai sandi baru
-	if s, _ := e.login("usaha-a", "reset", "1234"); s != 401 {
+	if s, _ := e.login("usaha-a", "reset", "123456"); s != 401 {
 		t.Errorf("sandi lama: %d", s)
 	}
-	if s, _ := e.login("usaha-a", "reset", "9999"); s != 200 {
+	if s, _ := e.login("usaha-a", "reset", "999999"); s != 200 {
 		t.Errorf("sandi baru: %d", s)
 	}
 }

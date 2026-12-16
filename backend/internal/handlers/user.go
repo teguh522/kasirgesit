@@ -316,8 +316,8 @@ func validateUser(in *userInput, creating bool) string {
 		return "Kata sandi atau PIN wajib diisi."
 	case in.Password != "" && in.Role != models.RoleCashier && len(in.Password) < 8:
 		return "Kata sandi admin minimal 8 karakter."
-	case in.Password != "" && len(in.Password) < 4:
-		return "PIN kasir minimal 4 karakter."
+	case in.Password != "" && len(in.Password) < 6:
+		return "PIN kasir minimal 6 karakter."
 	}
 	return ""
 }
