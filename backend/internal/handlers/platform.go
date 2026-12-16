@@ -57,14 +57,20 @@ func (p *Platform) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Username = strings.ToLower(strings.TrimSpace(req.Username))
+	if len(req.Username) > maxLoginField {
+		httpx.Error(w, http.StatusBadRequest, "Nama pengguna terlalu panjang. Periksa isian Anda lalu coba lagi.")
+		return
+	}
 	ip := clientIP(r, p.TrustProxy)
 	account := "platform|" + req.Username
 	key := account + "|" + ip
-	if !p.limiter.allow(key) {
+	ok, _ := p.limiter.reserve(key)
+	if !ok {
 		httpx.Error(w, http.StatusTooManyRequests, "Terlalu banyak percobaan masuk. Tunggu 1 menit lalu coba lagi.")
 		return
 	}
 	if blocked, wait := p.guard.Blocked(account, ip); blocked {
+		p.limiter.release(key)
 		log.WithFields(log.Fields{"account": account, "ip": ip}).Warn("login platform ditolak: bucket kegagalan akun habis")
 		middleware.RetryAfter(w, wait, "Terlalu banyak percobaan masuk ke akun ini. Tunggu sebentar lalu coba lagi.")
 		return
@@ -76,7 +82,6 @@ func (p *Platform) Login(w http.ResponseWriter, r *http.Request) {
 		hash = []byte(u.PasswordHash)
 	}
 	if bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) != nil || uerr != nil {
-		p.limiter.fail(key)
 		p.guard.Fail(account)
 		log.WithFields(log.Fields{"account": account, "ip": ip}).Warn("login platform gagal")
 		httpx.Error(w, http.StatusUnauthorized, "Nama pengguna atau kata sandi salah. Periksa lalu coba masuk lagi.")

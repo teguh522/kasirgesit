@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"golang.org/x/crypto/bcrypt"
@@ -739,4 +740,46 @@ func (e *tenantEnv) tokenForUser(code, user, pass string) string {
 	var out struct{ Token string }
 	_ = json.Unmarshal(b, &out)
 	return out.Token
+}
+
+func TestLogin_RejectsOversizedFields(t *testing.T) {
+	e := newTenantEnv(t)
+	long := strings.Repeat("a", maxLoginField+1)
+	if s, _ := e.login("usaha-a", long, "rahasia123"); s != 400 {
+		t.Fatalf("username panjang harus 400, dapat %d", s)
+	}
+	if s, _ := e.login(long, "owner", "rahasia123"); s != 400 {
+		t.Fatalf("kode usaha panjang harus 400, dapat %d", s)
+	}
+	if s, _ := e.login("usaha-a", strings.Repeat("a", maxLoginField), "rahasia123"); s != 401 {
+		t.Fatalf("batas tepat harus tetap diproses (401), dapat %d", s)
+	}
+	if s, _ := e.login("usaha-a", "owner", "rahasia123"); s != 200 {
+		t.Fatalf("login normal rusak: %d", s)
+	}
+}
+
+// Rentetan login paralel dengan sandi salah tidak boleh menembus batas 5 tebakan per menit.
+func TestLogin_ParallelGuessesCappedAtLimit(t *testing.T) {
+	e := newTenantEnv(t)
+	const n = 20
+	codes := make(chan int, n)
+	for i := 0; i < n; i++ {
+		go func() {
+			s, _ := e.login("usaha-a", "owner", "salah-salah")
+			codes <- s
+		}()
+	}
+	got401, got429 := 0, 0
+	for i := 0; i < n; i++ {
+		switch <-codes {
+		case 401:
+			got401++
+		case 429:
+			got429++
+		}
+	}
+	if got401 != 5 || got429 != n-5 {
+		t.Fatalf("harus tepat 5 tebakan diproses: 401=%d 429=%d", got401, got429)
+	}
 }

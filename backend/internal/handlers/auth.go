@@ -123,6 +123,9 @@ func (a *Auth) buildSession(u *models.User, t *models.Tenant, storeID uint) (*se
 	}, true, nil
 }
 
+// maxLoginField membatasi kode usaha dan username pada login agar tidak menjadi kunci pembatas/log berukuran besar.
+const maxLoginField = 64
+
 func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	var req loginRequest
 	if !httpx.Decode(w, r, &req) {
@@ -134,14 +137,20 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "Isi kode usaha Anda.")
 		return
 	}
+	if len(req.TenantCode) > maxLoginField || len(req.Username) > maxLoginField {
+		httpx.Error(w, http.StatusBadRequest, "Kode usaha atau nama pengguna terlalu panjang. Periksa isian Anda lalu coba lagi.")
+		return
+	}
 	ip := clientIP(r, a.TrustProxy)
 	account := req.TenantCode + "|" + req.Username
 	key := account + "|" + ip
-	if !a.limiter.allow(key) {
+	ok, lockedNow := a.limiter.reserve(key)
+	if !ok {
 		httpx.Error(w, http.StatusTooManyRequests, "Terlalu banyak percobaan masuk. Tunggu 1 menit lalu coba lagi.")
 		return
 	}
 	if blocked, wait := a.guard.Blocked(account, ip); blocked {
+		a.limiter.release(key)
 		log.WithFields(log.Fields{"account": account, "ip": ip}).Warn("login ditolak: bucket kegagalan akun habis (kemungkinan tebakan sandi dari banyak IP)")
 		middleware.RetryAfter(w, wait, "Terlalu banyak percobaan masuk ke akun ini. Tunggu sebentar lalu coba lagi.")
 		return
@@ -160,10 +169,9 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		hash = []byte(u.PasswordHash)
 	}
 	if bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) != nil || uerr != nil {
-		a.limiter.fail(key)
-		a.guard.Fail(account)
+		a.guard.Fail(account) // slot pembatas sudah dipesan di reserve
 		// Hanya kegagalan yang mengunci akun (ke-5) dicatat, dan hanya bila pengguna dikenal.
-		if uerr == nil && !a.limiter.allow(key) {
+		if uerr == nil && lockedNow {
 			log.WithFields(log.Fields{"account": account, "ip": ip}).Warn("akun terkunci 1 menit setelah 5 kali salah sandi")
 			audit.RecordAs(a.DB, audit.Actor{TenantID: u.TenantID, UserID: u.ID, Role: u.Role}, audit.Entry{
 				Action: audit.LoginLocked, EntityType: "user", EntityID: u.ID,
@@ -302,12 +310,11 @@ func (a *Auth) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := "ganti|" + strconv.FormatUint(uint64(u.TenantID), 10) + "|" + u.Username + "|" + clientIP(r, a.TrustProxy)
-	if !a.limiter.allow(key) {
+	if ok, _ := a.limiter.reserve(key); !ok {
 		httpx.Error(w, http.StatusTooManyRequests, "Terlalu banyak percobaan. Tunggu 1 menit lalu coba lagi.")
 		return
 	}
 	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(req.CurrentPassword)) != nil {
-		a.limiter.fail(key)
 		httpx.Error(w, http.StatusUnauthorized, "Sandi saat ini salah. Periksa lalu coba lagi.")
 		return
 	}
@@ -441,13 +448,11 @@ func (l *loginLimiter) recent(key string) []time.Time {
 	return kept
 }
 
-func (l *loginLimiter) allow(key string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return len(l.recent(key)) < l.max
-}
-
-func (l *loginLimiter) fail(key string) {
+// reserve memesan satu slot percobaan secara atomik SEBELUM bcrypt berjalan, sehingga
+// rentetan permintaan paralel tidak bisa melewati batas. ok=false bila batas sudah
+// tercapai. lockedNow=true bila slot ini yang mencapai batas (percobaan ke-max).
+// Login berhasil memanggil reset; jalur yang tidak jadi memeriksa sandi memanggil release.
+func (l *loginLimiter) reserve(key string) (ok, lockedNow bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	// Sapu berkala kunci kedaluwarsa agar peta tidak tumbuh tanpa batas (tahap 19).
@@ -457,7 +462,24 @@ func (l *loginLimiter) fail(key string) {
 			l.recent(k)
 		}
 	}
-	l.fails[key] = append(l.recent(key), time.Now())
+	cur := l.recent(key)
+	if len(cur) >= l.max {
+		return false, false
+	}
+	l.fails[key] = append(cur, time.Now())
+	return true, len(cur)+1 >= l.max
+}
+
+// release mengembalikan slot terbaru bila percobaan tidak jadi memeriksa sandi.
+func (l *loginLimiter) release(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cur := l.recent(key)
+	if len(cur) <= 1 {
+		delete(l.fails, key)
+		return
+	}
+	l.fails[key] = cur[:len(cur)-1]
 }
 
 func (l *loginLimiter) reset(key string) {

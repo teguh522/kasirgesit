@@ -2,6 +2,14 @@
 
 Catat **setiap** perubahan di sini, terbaru di atas. Entri dibuat berstatus `Direncanakan` sebelum kode ditulis, lalu diubah menjadi `Selesai` (lihat [dev-workflow.md](dev-workflow.md)). Template entri ada di akhir dokumen itu.
 
+### 2026-12-19 — Pembatas login memesan slot secara atomik (Selesai)
+- Dari audit keamanan: cek `allow` dan pencatatan `fail` terpisah oleh bcrypt sehingga rentetan paralel bisa melewati 5 tebakan per menit per akun+IP (PIN 6 karakter paling terpapar). Slot kini dipesan sebelum bcrypt di login tenant, login platform, dan ganti sandi.
+- Dokumen diubah: security.md.
+
+### 2026-12-19 — Batas panjang kode usaha dan username saat login (Selesai)
+- Dari audit keamanan: `tenant_code` dan `username` login tidak dibatasi sehingga bisa menjadi kunci pembatas di memori dan baris log berukuran besar. Server menolak lebih dari 64 karakter dengan `400` sebelum kunci dibuat, di login tenant dan platform.
+- Dokumen diubah: api.md, security.md.
+
 ### 2026-12-17 — PIN kasir minimal 6 karakter (Selesai)
 - Dari tinjauan keamanan: PIN 4 angka bisa ditebak offline dari hash di IndexedDB perangkat yang dicuri. Pembuatan/ubah pengguna dan ganti PIN sendiri kini mewajibkan minimal 6 karakter (server dan klien). PIN lama tetap bisa dipakai masuk sampai diganti; login tidak berubah.
 - Dokumen diubah: security.md, api.md.

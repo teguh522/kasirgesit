@@ -111,7 +111,7 @@ Response `200` (bentuk yang sama dengan `GET /api/me`, ditambah `token`):
 ```
 - `stores`: toko yang boleh diakses pengguna (owner: semua toko aktif tenant). `active_store_id`: toko di token. Login selalu memilih toko pertama menurut `id`; klien yang mengingat toko terakhir per perangkat memanggil `switch-store` sesudah login (7c).
 - `features`: fitur **modul** yang aktif (fitur inti tidak dicantumkan karena selalu aktif).
-- Error: `401` salah kredensial atau kode usaha tidak dikenal (**pesan sama**), `403` tenant ditangguhkan atau pengguna tidak punya toko aktif, `429` setelah 5 gagal per menit per tenant+username+IP.
+- Error: `400` `tenant_code` lebih dari 64 karakter atau `username` lebih dari 64 karakter (diperiksa sebelum kunci pembatas dibuat, sejak 2026-12-19; `POST /api/platform/auth/login` juga membatasi `username` 64), `401` salah kredensial atau kode usaha tidak dikenal (**pesan sama**), `403` tenant ditangguhkan atau pengguna tidak punya toko aktif, `429` setelah 5 gagal per menit per tenant+username+IP.
 
 Sebelum tahap 7: request `{"username","password"}`, response `{"token","user":{id,store_id,...}}`.
 
